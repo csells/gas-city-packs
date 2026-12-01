@@ -13,6 +13,11 @@ for surrounding source context. Your factory's agent supplies the reasoning.
 - Claude Code installed and authenticated on the session host; the agent selects
   Sonnet through `option_defaults`, using your existing model access.
 - Python 3.10+ and outbound HTTPS to the public BDP service.
+- Pack 2.0.0 reads an endpoint serving the `chris-bot` package 2.0.0 over BDP
+  Core 0.2.3: the client searches with the endpoint's `stdlib/search`, reads
+  whole texts, and follows the references the endpoint gives. Against an
+  endpoint that does not advertise `stdlib/search` in `/sys/capabilities`, a
+  search stops and says so.
 
 There are no BDP credentials or third-party Python dependencies. The pack is
 public and self-contained; it needs no access to the private source repository.
@@ -64,8 +69,10 @@ do not become Chris's memories. This is an AI representation, not a live
 connection to Chris, and cannot grant his real approval or endorsement.
 
 The endpoint is BDP-only. There is no hosted chat model, website UI or separate
-search API. The bundled client searches normalized properties, reads source
-Beads, and follows containment Links to passages. Related works are found by
+search API. The bundled client searches passages through the endpoint's
+`stdlib/search` (by their words, their meaning or both, as the endpoint
+offers), reads source Beads and whole texts, and follows containment Links to
+passages. Related works are found by
 search and then read in their own context.
 
 ## Configuration and troubleshooting
@@ -86,7 +93,7 @@ queries in that log may contain your question. Normal use needs neither setting.
 For a direct retrieval check from this pack directory:
 
 ```sh
-python3 agents/chris/skills/chris-bot/scripts/bdp.py search go_router --sources --count
+python3 agents/chris/skills/chris-bot/scripts/bdp.py search go_router --sources
 python3 agents/chris/skills/chris-bot/scripts/bdp.py context 'blog:2011/12706'
 ```
 

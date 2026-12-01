@@ -90,3 +90,22 @@ The test harness ran the native Claude provider after Gas City prompt rendering
 and skill materialization, rather than a controller-managed Gas City session.
 The shared Beads mismatch described above remains outside this pack's scope.
 GitHub Actions also passed all six client regressions.
+
+## 2.0.0
+
+Pack 2.0.0 carries the skill as it is in csells/sb8 commit `80720044b`
+(`chris-bot/skill/chris-bot`, byte for byte; hashes in
+[skill-provenance.json](skill-provenance.json)), the client for the endpoint's
+package `chris-bot` 2.0.0 over BDP Core 0.2.3 (upstream `008bd8b`). That
+client searches with `stdlib/search` instead of filtering normalized
+properties, reads whole texts, and knows a search too broad to rank by its
+Problem code (`limit-exceeded`, `limit: search-work`); `search --count` is gone.
+It needs an endpoint serving package 2.0.0, so the version is a major one.
+
+`tests/test_client.py` is now sb8's hermetic client tests (ClientTests,
+SearchModeTests, FailureTests from `chris-bot/tests/skill-client.test.py`),
+pointed at this pack's copy: 33 tests, each against a local endpoint whose
+answers the test chooses. The tests that run the client over the real corpus
+stay in sb8. The Gas City checks above (import, `gc prime`, materialization,
+public installation, conversations) were run on 1.0.0 and have not been
+repeated for 2.0.0.
