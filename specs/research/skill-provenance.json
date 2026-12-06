@@ -2,6 +2,7 @@
   "source": "csells/sb8",
   "commit": "a00bf7da0",
   "path": "chris-bot/skill/chris-bot",
+  "pack": "csells/chrisbot 3.0.0",
   "files": {
     "SKILL.md": "dc55a60b7df60ef8a5111f01ef19231860e1a316cc9ef6bdb7af304463f0e2a4",
     "references/bdp.md": "69d0f86cb14a07c123e87fe584bacd2286a5a63d674b8c987eaa6d245cde685d",

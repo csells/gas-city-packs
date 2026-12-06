@@ -13,8 +13,11 @@ for surrounding source context. Your factory's agent supplies the reasoning.
 - Claude Code installed and authenticated on the session host; the agent selects
   Sonnet through `option_defaults`, using your existing model access.
 - Python 3.10+ and outbound HTTPS to the public BDP service.
-- Pack 2.0.0 reads an endpoint serving the `chris-bot` package 2.0.0 over BDP
-  Core 0.2.3: the client searches with the endpoint's `stdlib/search`, reads
+- Pack 3.0.0 reads https://bdp.sellsbrothers.com/, an endpoint serving the
+  `chris-bot` package 2.0.0 over BDP Core 0.2.3, and only reads. Earlier
+  installs name the endpoint's old host, which stops answering when the
+  endpoint moves: update to 3.0.0 (pack 2.0.0 is the release at the old host).
+  The client searches with the endpoint's `stdlib/search`, reads
   whole texts, and follows the references the endpoint gives. Against an
   endpoint that does not describe `stdlib/search` at
   `/sys/operations/stdlib/search`, a search stops and says so.

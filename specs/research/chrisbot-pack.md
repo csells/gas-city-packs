@@ -129,14 +129,15 @@ and the OpenBao task is closed after a failed read. The tests that run the
 client against a real endpoint stay in sb8. The Gas City checks were not
 repeated.
 
-## The rename to bdp.sellsbrothers.com (unreleased)
+## The rename to bdp.sellsbrothers.com (released as 3.0.0)
 
 The endpoint moves to https://bdp.sellsbrothers.com/ (sb8 plan 0024, "The
 endpoint's name"), and the skill is carried as it is in sb8 commit `0edd36f5f`,
 which renames it: the client's default origin, its references, this README and
 the prompt name the new host. The old host is dropped at the endpoint's
 promotion with no forward, so a pack naming it stops working; this pack is
-released with the rename, as 2.0.0 (sb8's decision of 2026-12-04).
+released with the rename (as 2.0.0 by sb8's decision of 2026-12-04; as 3.0.0
+by Chris's of 2026-12-05, below).
 
 Checked with gc 1.5.1 on `ff92691`'s pack in a disposable
 file-backed city importing the pack by path (no core imports, no Beads, no
@@ -146,7 +147,7 @@ controller): `gc config show --validate` accepts it, `gc prime chrisbot.chris
 the provenance hashes. The public installation and conversations were not
 repeated: the branch is not pushed.
 
-## Read only (unreleased)
+## Read only (released as 3.0.0)
 
 Chris decided on 2026-12-05 (sb8 plan 0024, "Writing, the three clients and
 `content/`") that the published skill and pack carry no write support of any
@@ -172,5 +173,28 @@ bdp.sellsbrothers.com and refuse the old host. sb8's own guard, run with
 Checked with gc 1.5.1 in a disposable file-backed city importing the pack by
 path: `gc config show --validate` accepts it, `gc prime chrisbot.chris
 --strict` renders the prompt, and the materialized skill's seven files match
-the provenance hashes. The version stays 2.0.0; whether the read-only pack
-should be 2.0.0 or 3.0.0 is still Chris's to settle before its release.
+the provenance hashes.
+
+## 3.0.0
+
+Chris decided on 2026-12-05 (sb8 plan 0024, "Decisions after the writing
+work") that this pack's release is 3.0.0: the read-only pack at
+https://bdp.sellsbrothers.com/. The host change breaks old installs, which
+name the endpoint's old host, and that host is dropped at the endpoint's
+promotion with no forward; so the version is a major one. 2.0.0 stays the
+release at the old host (above, "2.0.0"). 3.0.0 carries the rename and the
+read-only skill, both above: the skill as it is in csells/sb8 commit
+`a00bf7da0`, unchanged through sb8 `1b18f3493` (the hashes in
+[skill-provenance.json](skill-provenance.json), which now names the release),
+and needs the same endpoint package, `chris-bot` 2.0.0 over BDP Core 0.2.3.
+It is published only with the endpoint's promotion.
+
+Checked on the 3.0.0 working tree: the pack's 40 tests pass (Python 3.13);
+sb8's guard (`CHRIS_BOT_PACK_DIR` naming `packs/chrisbot`, sb8 `1b18f3493`'s
+`chris-bot/tests/skill-read-only.test.mjs`) passes its six tests; and with gc
+1.5.1, `gc lint packs/chrisbot` is ok, and in a disposable file-backed city
+importing the pack by path `gc config show --validate` accepts it, `gc prime
+chrisbot.chris --strict` renders the prompt naming
+https://bdp.sellsbrothers.com/, and the materialized skill's seven files match
+the provenance hashes. The public installation and conversations were not
+repeated: the branch is not pushed.
