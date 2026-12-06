@@ -72,10 +72,9 @@ connection to Chris, and cannot grant his real approval or endorsement.
 The endpoint is also Chris's site, sellsbrothers.com: the skill's site client
 (`scripts/website.py`, [its workflow](agents/chris/skills/chris-bot/references/site.md))
 reads what the website shows (home, topics, the feed, On this day, a post or
-page), and lets the site's author draft, publish, revise and delete posts and
-read their history. Reads are anonymous. Writes need Chris's Cloudflare Access
-service token, which the client reads from his home lab's OpenBao for each run;
-without it a write fails with "No write credential" and nothing is sent.
+page, and a post's public history), anonymously, as every reader does. The
+skill and this pack only read: nothing in them changes the site. Writing the
+site is Chris's alone, with his own tool, which is not part of this pack.
 
 There is no hosted chat model or separate search API. The bundled client searches passages through the endpoint's
 `stdlib/search` (by their words, their meaning or both, as the endpoint

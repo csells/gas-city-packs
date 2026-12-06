@@ -18,10 +18,13 @@ class BdpHttpError(RuntimeError):
         self.status=status;self.result=result
         super().__init__(f'BDP HTTP {status}{f" (Retry-After: {retry_after})" if retry_after else ""}: {json.dumps(result)}')
 
+CALL=re.compile(r'^/stdlib/[a-z]+/-/call$')
 def exchange(path,body=None):
     """One request: the decoded answer and its response headers. Anything but a 200 with a JSON body raises."""
     target=urllib.parse.urljoin(BASE+'/',path)
     if urllib.parse.urlsplit(target).netloc!=urllib.parse.urlsplit(BASE).netloc:raise ValueError('Cross-origin BDP request refused')
+    # The skill only reads: the one request with a body is a stdlib call, a read.
+    if body is not None and not CALL.search(urllib.parse.urlsplit(target).path):raise ValueError('This client only reads: a request with a body is a stdlib call (/stdlib/<operation>/-/call)')
     headers={'Accept':MEDIA,'User-Agent':''}
     if body is not None:headers['Content-Type']=MEDIA
     req=urllib.request.Request(target,headers=headers,data=None if body is None else json.dumps(body).encode())
