@@ -63,10 +63,13 @@ A miss does not prove Chris never wrote about it.
 
 The representation has structured `id` (`scope`, `id`), a type path, an
 `authority` naming where its type is defined (`sys/types/chris-bot`, pinned at
-the version of the types; the type's own definition is at `sys/types/` plus the
-type path), and domain `body`. The scope is versioned: what Chris wrote (a post,
-a page, a corpus source) carries its revision, and what the endpoint computes
-from it (sources, passages, texts) carries none and has no history. Read `body.text`, `body.others`,
+the version of the types; the type's own declaration, a `beadtype` (a
+relationship type's is a `beadtype/relationship-type`, which adds its `source`
+and `target` types), is at `sys/types/` plus the type path, with its parent in
+`refines` and its `supertypes`), and domain `body`. The scope is versioned, so
+every `id` carries a `rev`: what Chris wrote (a post, a page, a corpus source)
+keeps every revision, and what the endpoint computes from it (sources,
+passages, texts) is held at its current revision only, with no history. Read `body.text`, `body.others`,
 `body.genre` and `body.attribution`. The original source ID remains `body.source_id`.
 Attribution spans use UTF-16 offsets into the original text. First-person facts
 require eligible supporting spans; inferred labels, fiction and others' words
@@ -104,10 +107,12 @@ what was said.
 
 GET `/` for the ServiceDescriptor and discovery links.
 GET `/sys/capabilities` for live Core capabilities; the installed types and
-operations are under `/sys/types/` and `/sys/operations/`, the endpoint's own
-discovery extension, not Core (Core 0.2.3 RC3.1 dropped those roots until RC4;
-the capabilities' `metadata.extensions` and the contract say so); GET `/bdp/openapi` for
-the static contract. GET `/-/list` for List, a page at a time; GET `/{id}` for a resource.
+operations are declared under `/sys/types/` and `/sys/operations/` (BeadType,
+RelationshipType and Operation beads), and `stdlib/reflect` lists them all; GET `/bdp/openapi` for
+the static contract. A type condition names a TypeRef and matches by is-a
+unless asked for `exact`: `{"kind":"is-type","type":{"type":"chris-bot/source"},"match":"exact"}`;
+`{"type":"chris-bot"}` is every chris-bot type but the two relationship types,
+which are-a `rel`. GET `/-/list` for List, a page at a time; GET `/{id}` for a resource.
 Projection uses `?select=` JSON or baseline `?include=`, `?omit=`, `?expand=`.
 List filters use `?where=` JSON; a field path starts at an envelope member
 (`body`, `id`, `type`, `metadata`, …), and any other start is refused. Actions

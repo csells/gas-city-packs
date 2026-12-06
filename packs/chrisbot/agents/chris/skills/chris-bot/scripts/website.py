@@ -51,7 +51,7 @@ def resource(ident,*,revision=None):
         raise
 def exported(kind):
     """Every current resource of a type, projected to what a list needs, in one export read whole."""
-    q=urllib.parse.urlencode({'where':json.dumps([{'kind':'is-type','type':kind,'match':'exact'}]),'select':json.dumps({'include':LISTED})})
+    q=urllib.parse.urlencode({'where':json.dumps([{'kind':'is-type','type':{'type':kind},'match':'exact'}]),'select':json.dumps({'include':LISTED})})
     text=send('/-/export?'+q,accept='application/jsonl')[2]
     lines=[json.loads(l) for l in text.splitlines() if l.strip()]
     if not lines or lines[0].get('kind')!='export-begin' or lines[-1].get('kind')!='export-end':raise ValueError(f'The export of {kind} did not arrive whole')

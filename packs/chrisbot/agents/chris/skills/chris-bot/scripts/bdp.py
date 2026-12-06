@@ -128,7 +128,7 @@ def follow(ref):
     return request('/'+'/'.join(urllib.parse.quote(part,safe='') for part in ref.split('/')))
 def by_key(key,select=None):
     """The source a key (body.source_id) names, as the endpoint finds it: one indexed list request."""
-    where=[{'kind':'is-type','type':'chris-bot/source','match':'exact'},{'kind':'compare','field':['body','source_id'],'op':'eq','value':key}]
+    where=[{'kind':'is-type','type':{'type':'chris-bot/source'},'match':'exact'},{'kind':'compare','field':['body','source_id'],'op':'eq','value':key}]
     items=request('/-/list?'+urllib.parse.urlencode({'where':json.dumps(where),'limit':'1',**({'select':json.dumps(select)} if select else {})}))['items']
     if not items:raise BdpHttpError(404,{'code':'resource-not-found','detail':f'The endpoint holds no source {key}'})
     return items[0]
@@ -200,7 +200,7 @@ def context(ref,unverified=False):
     source=source_of(ref,unverified)
     contained={'kind':'via','edge':'chris-bot/contains-passage','direction':'in','where':condition('compare',field=['id','id'],op='eq',value=source['id']['id'])}
     # In the source's own order, as the endpoint gives it.
-    passages=query({'kind':'all','of':[condition('is-type',type='chris-bot/passage',match='exact'),compare('source_id','eq',source['body']['source_id']),contained]},sort=[{'field':['body','ordinal']}])['items']
+    passages=query({'kind':'all','of':[condition('is-type',type={'type':'chris-bot/passage'},match='exact'),compare('source_id','eq',source['body']['source_id']),contained]},sort=[{'field':['body','ordinal']}])['items']
     if [r['body']['ordinal'] for r in passages]!=list(range(source['body']['chunk_count'])):raise ValueError('Incomplete linked source context')
     return {'source':source,'passages':passages}
 def listed_only(source):

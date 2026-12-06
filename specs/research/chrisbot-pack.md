@@ -184,12 +184,24 @@ name the endpoint's old host, and that host is dropped at the endpoint's
 promotion with no forward; so the version is a major one. 2.0.0 stays the
 release at the old host (above, "2.0.0"). 3.0.0 carries the rename and the
 read-only skill, both above: the skill as it is in csells/sb8 commit
-`a00bf7da0`, unchanged through sb8 `1b18f3493` (the hashes in
-[skill-provenance.json](skill-provenance.json), which now names the release),
-and needs the same endpoint package, `chris-bot` 2.0.0 over BDP Core 0.2.3.
-It is published only with the endpoint's promotion.
+`e83bc30a7` (the hashes in [skill-provenance.json](skill-provenance.json),
+which names the release), for the endpoint as it is promoted: the `chris-bot`
+package 5.0.0 over BDP Core 0.2.3 on upstream's draft reflection spec
+(gastownhall/bdp#653, protocol revision `core-0.2.3-r653-2`). That endpoint
+refuses an `isType` that is a bare string (400), so the skill sends every
+`isType` as a TypeRef (`{"type": "chris-bot/source"}`), and its reference
+describes the types as `BeadType` and `RelationshipType` declarations and every
+id with a revision; `tests/test_typeref.py` holds the scripts to TypeRefs (it
+fails on the skill of `a00bf7da0`). It is published only with the endpoint's
+promotion.
 
-Checked on the 3.0.0 working tree: the pack's 40 tests pass (Python 3.13);
+Checked again on 2026-12-06 with the skill of sb8 `e83bc30a7`: the pack's 41
+tests pass; sb8's read-only guard over the pack passes; the Gas City checks
+below pass; and against the staged endpoint (sb8 plan 0024, "Staged for
+review") the skill's views equal the staged website's (sb8
+`scripts/staging/skill-views.mjs`).
+
+Checked first (skill of `a00bf7da0`) on the 3.0.0 working tree: the pack's 40 tests pass (Python 3.13);
 sb8's guard (`CHRIS_BOT_PACK_DIR` naming `packs/chrisbot`, sb8 `1b18f3493`'s
 `chris-bot/tests/skill-read-only.test.mjs`) passes its six tests; and with gc
 1.5.1, `gc lint packs/chrisbot` is ok, and in a disposable file-backed city

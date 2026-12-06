@@ -14,7 +14,9 @@ for surrounding source context. Your factory's agent supplies the reasoning.
   Sonnet through `option_defaults`, using your existing model access.
 - Python 3.10+ and outbound HTTPS to the public BDP service.
 - Pack 3.0.0 reads https://bdp.sellsbrothers.com/, an endpoint serving the
-  `chris-bot` package 2.0.0 over BDP Core 0.2.3, and only reads. Earlier
+  `chris-bot` package 5.0.0 over BDP Core 0.2.3 on upstream's draft reflection
+  spec (gastownhall/bdp#653, protocol revision `core-0.2.3-r653-2`: every
+  `isType` names a TypeRef), and only reads. Earlier
   installs name the endpoint's old host, which stops answering when the
   endpoint moves: update to 3.0.0 (pack 2.0.0 is the release at the old host).
   The client searches with the endpoint's `stdlib/search`, reads
