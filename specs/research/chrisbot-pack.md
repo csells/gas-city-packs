@@ -137,3 +137,11 @@ which renames it: the client's default origin, its references, this README and
 the prompt name the new host. The old host is dropped at the endpoint's
 promotion with no forward, so a pack naming it stops working; this pack is
 released with the rename, as 2.0.0 (sb8's decision of 2026-12-04).
+
+Checked with gc 1.5.1 on `ff92691`'s pack in a disposable
+file-backed city importing the pack by path (no core imports, no Beads, no
+controller): `gc config show --validate` accepts it, `gc prime chrisbot.chris
+--strict` renders the prompt naming https://bdp.sellsbrothers.com/, and
+`gc internal materialize-skills` materializes the skill, whose seven files match
+the provenance hashes. The public installation and conversations were not
+repeated: the branch is not pushed.
