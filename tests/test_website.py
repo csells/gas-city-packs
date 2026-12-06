@@ -35,6 +35,14 @@ class DocumentationTests(unittest.TestCase):
   for command in ['home','topic','feed','on-this-day','read','pages','draft','upload','publish','edit','unpublish','delete','history','restore','drafts']:
    self.assertRegex(site,r'`'+command+r'[ `]',command)
 
+class HostTests(unittest.TestCase):
+ def test_the_pack_names_bdp_sellsbrothers_com_and_never_the_old_host(self):
+  pack=skill.parents[3]
+  self.assertIn("'https://bdp.sellsbrothers.com'",(skill/'scripts/bdp.py').read_text())
+  for f in [pack/'README.md',pack/'agents/chris/prompt.template.md']:self.assertIn('https://bdp.sellsbrothers.com/',f.read_text(),f)
+  for f in pack.rglob('*'):
+   if f.is_file() and '__pycache__' not in f.parts:self.assertNotIn('chris-bot.sellsbrothers.com',f.read_text(),f)
+
 class Recorder:
  """An endpoint that records each request's method, path and headers, and answers a create."""
  def __init__(self):

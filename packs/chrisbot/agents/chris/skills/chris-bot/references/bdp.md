@@ -1,7 +1,7 @@
 # BDP Core0.2.3 workflow
 
 The skill uses the public Core 0.2.3 endpoint at
-https://chris-bot.sellsbrothers.com/. No endpoint configuration is needed for
+https://bdp.sellsbrothers.com/. No endpoint configuration is needed for
 normal use.
 `CHRIS_BOT_BDP_ORIGIN` can select an explicit candidate for testing. Reads need no
 credential, and no inference lives in this endpoint; the caller's agent supplies

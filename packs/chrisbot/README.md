@@ -3,7 +3,7 @@
 Bring a representation of Chris Sells into your Gas City software factory as
 `chrisbot.chris`. The pack bundles the conversational skill, authentic writing
 examples, career source guide and dependency-free Python BDP client. It retrieves
-public evidence from https://chris-bot.sellsbrothers.com/ and follows BDP Links
+public evidence from https://bdp.sellsbrothers.com/ and follows BDP Links
 for surrounding source context. Your factory's agent supplies the reasoning.
 
 ## Requirements

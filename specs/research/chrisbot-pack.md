@@ -128,3 +128,12 @@ home-lab client (a stand-in here), sent as Access headers and never logged,
 and the OpenBao task is closed after a failed read. The tests that run the
 client against a real endpoint stay in sb8. The Gas City checks were not
 repeated.
+
+## The rename to bdp.sellsbrothers.com (unreleased)
+
+The endpoint moves to https://bdp.sellsbrothers.com/ (sb8 plan 0024, "The
+endpoint's name"), and the skill is carried as it is in sb8 commit `0edd36f5f`,
+which renames it: the client's default origin, its references, this README and
+the prompt name the new host. The old host is dropped at the endpoint's
+promotion with no forward, so a pack naming it stops working; this pack is
+released with the rename, as 2.0.0 (sb8's decision of 2026-12-04).

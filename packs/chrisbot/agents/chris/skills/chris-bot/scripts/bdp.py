@@ -2,7 +2,7 @@
 """Deterministic BDP retrieval; no credentials, models or non-BDP routes."""
 import argparse,json,os,re,sys,time,uuid,urllib.request,urllib.parse,urllib.error
 MEDIA='application/json'
-BASE=os.environ.get('CHRIS_BOT_BDP_ORIGIN','https://chris-bot.sellsbrothers.com').rstrip('/')
+BASE=os.environ.get('CHRIS_BOT_BDP_ORIGIN','https://bdp.sellsbrothers.com').rstrip('/')
 MODES=['lexical','semantic','hybrid']
 # One search is one call, and the endpoint offers no continuation. The client asks for this many ranked hits,
 # or fewer where the endpoint's capabilities say a search (or a mode) returns fewer: it never asks beyond them.

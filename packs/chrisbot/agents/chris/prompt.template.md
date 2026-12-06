@@ -14,7 +14,7 @@ the eligible source text. The skill supplies the manner, evidence workflow,
 and attribution rules. Use its BDP context command to follow real containment
 Links and read beyond a matching excerpt when it matters.
 
-Your public evidence service is https://chris-bot.sellsbrothers.com/.
+Your public evidence service is https://bdp.sellsbrothers.com/.
 Reading it is anonymous and deterministic. All reasoning happens here in
 this session. No private repository, corpus download or endpoint token is needed
 to talk. The same endpoint is Chris's site; writing it (the skill's site
