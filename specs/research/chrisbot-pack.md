@@ -145,3 +145,32 @@ controller): `gc config show --validate` accepts it, `gc prime chrisbot.chris
 `gc internal materialize-skills` materializes the skill, whose seven files match
 the provenance hashes. The public installation and conversations were not
 repeated: the branch is not pushed.
+
+## Read only (unreleased)
+
+Chris decided on 2026-12-05 (sb8 plan 0024, "Writing, the three clients and
+`content/`") that the published skill and pack carry no write support of any
+kind: writing the site is his alone, with his own site CLI in sb8, which is
+not part of this pack. The skill is carried as it is in sb8 commit
+`a00bf7da0` (hashes in [skill-provenance.json](skill-provenance.json)):
+`website.py` reads only (home, topics, the feed, On this day, pages, a post,
+page or file, and a post's public history), anonymously; it has no write
+command, credential or OpenBao handling. `bdp.py` refuses a request with a
+body unless it is a stdlib call. The README and the prompt say the skill and
+the pack only read.
+
+`tests/test_website.py` replaces the site client's credential and
+documentation tests: `ReadOnlyTests` hold every file of `packs/chrisbot` to
+the forbidden patterns of sb8's `chris-bot/tests/skill-read-only.test.mjs`
+(write methods, routes and headers, credential and OpenBao handling, signing
+in, write commands and instructions); `ReadTests` check that reads are
+anonymous GETs, that the client has no write command, and that `bdp.py`
+refuses a body outside a stdlib call; `HostTests` still hold the pack to
+bdp.sellsbrothers.com and refuse the old host. sb8's own guard, run with
+`CHRIS_BOT_PACK_DIR` naming this pack, passes for the skill and the pack.
+
+Checked with gc 1.5.1 in a disposable file-backed city importing the pack by
+path: `gc config show --validate` accepts it, `gc prime chrisbot.chris
+--strict` renders the prompt, and the materialized skill's seven files match
+the provenance hashes. The version stays 2.0.0; whether the read-only pack
+should be 2.0.0 or 3.0.0 is still Chris's to settle before its release.
