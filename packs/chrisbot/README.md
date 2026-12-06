@@ -16,11 +16,12 @@ for surrounding source context. Your factory's agent supplies the reasoning.
 - Pack 2.0.0 reads an endpoint serving the `chris-bot` package 2.0.0 over BDP
   Core 0.2.3: the client searches with the endpoint's `stdlib/search`, reads
   whole texts, and follows the references the endpoint gives. Against an
-  endpoint that does not advertise `stdlib/search` in `/sys/capabilities`, a
-  search stops and says so.
+  endpoint that does not describe `stdlib/search` at
+  `/sys/operations/stdlib/search`, a search stops and says so.
 
-There are no BDP credentials or third-party Python dependencies. The pack is
-public and self-contained; it needs no access to the private source repository.
+Talking needs no BDP credentials, and there are no third-party Python
+dependencies. The pack is public and self-contained; it needs no access to the
+private source repository.
 Chris's original corpus remains at the endpoint rather than being downloaded as
 part of the installation. Your model provider's usual charges or limits apply.
 
@@ -68,8 +69,15 @@ Source attribution matters: coauthors, fiction and uncertain transcript speakers
 do not become Chris's memories. This is an AI representation, not a live
 connection to Chris, and cannot grant his real approval or endorsement.
 
-The endpoint is BDP-only. There is no hosted chat model, website UI or separate
-search API. The bundled client searches passages through the endpoint's
+The endpoint is also Chris's site, sellsbrothers.com: the skill's site client
+(`scripts/website.py`, [its workflow](agents/chris/skills/chris-bot/references/site.md))
+reads what the website shows (home, topics, the feed, On this day, a post or
+page), and lets the site's author draft, publish, revise and delete posts and
+read their history. Reads are anonymous. Writes need Chris's Cloudflare Access
+service token, which the client reads from his home lab's OpenBao for each run;
+without it a write fails with "No write credential" and nothing is sent.
+
+There is no hosted chat model or separate search API. The bundled client searches passages through the endpoint's
 `stdlib/search` (by their words, their meaning or both, as the endpoint
 offers), reads source Beads and whole texts, and follows containment Links to
 passages. Related works are found by

@@ -1,12 +1,14 @@
 {
   "source": "csells/sb8",
-  "commit": "80720044b",
+  "commit": "7dbc41045",
   "path": "chris-bot/skill/chris-bot",
   "files": {
-    "SKILL.md": "09568d9b4402f65f9f66f9cc48433707ddcaf919ab5439e3076667c5588fe95d",
-    "references/bdp.md": "10f973148e3a310bcaf0c61aef3079efc89e19ecff1030f74d35b560977f3048",
+    "SKILL.md": "064f566406d0ae6a9929ab6b0e552f8713e5508535f684627e93c5b8f2a73961",
+    "references/bdp.md": "9db57e329c77b4dbacd3cea5ea8555bd19be2cccd5f4cdfb60c4803a21cf9255",
     "references/career.md": "92c922f7c6827f50703cf69e64ea0e45877796d6b410035086704374ab05d3dc",
     "references/conversation.md": "d60c97d2cf7452d97a906c8943739d4ea21d9a8b8e2b45d0c64ece59d07c32eb",
-    "scripts/bdp.py": "a663791c7490f5e67631120e58a7a371dfec0850942fc95449fb3ebb054c2a81"
+    "references/site.md": "494b916752e9562ae6c3624953733df2d5f743e052f29a391980adcd4216d5fd",
+    "scripts/bdp.py": "04e3c9c0132e21cb701bd37f213edd663d4bed0ec48edaf76eb875605c5230b1",
+    "scripts/website.py": "7b4abbc937edf0e17d54fa3641c040cf31bf6e4a324b7ef028a2fe7be035b976"
   }
 }

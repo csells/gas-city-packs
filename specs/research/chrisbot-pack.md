@@ -109,3 +109,22 @@ answers the test chooses. The tests that run the client over the real corpus
 stay in sb8. The Gas City checks above (import, `gc prime`, materialization,
 public installation, conversations) were run on 1.0.0 and have not been
 repeated for 2.0.0.
+
+## The site client (unreleased)
+
+The skill now carries the site workflow of csells/sb8's plan 0024, step 4, as
+it is in sb8 commit `7dbc41045` (byte for byte; hashes in
+[skill-provenance.json](skill-provenance.json)): `scripts/website.py` and
+`references/site.md`, which read what sellsbrothers.com shows and let its
+author write posts through the endpoint. `bdp.py` and its references are
+brought to the same commit: search capabilities are read from
+`/sys/operations/stdlib/search`, and the scope is versioned.
+
+`tests/test_client.py` is refreshed from sb8's `skill-client.test.py`
+(ClientTests, SearchModeTests, FailureTests). `tests/test_website.py` holds
+the pack's `website.py` to sb8's hermetic site tests (CredentialTests and
+DocumentationTests): the write credential is read from OpenBao through the
+home-lab client (a stand-in here), sent as Access headers and never logged,
+and the OpenBao task is closed after a failed read. The tests that run the
+client against a real endpoint stay in sb8. The Gas City checks were not
+repeated.

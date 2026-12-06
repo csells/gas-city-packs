@@ -9,6 +9,9 @@ MODES=['lexical','semantic','hybrid']
 HITS=100
 # A selection is followed through at most this many pages of 100. Past that the client reports it incomplete.
 PAGES=20
+# Where the endpoint describes stdlib/search: its discovery extension (not Core, which since 0.2.3 RC3.1 discovers no
+# operations; RC4's stdlib profile will).
+SEARCH='/sys/operations/stdlib/search'
 
 class BdpHttpError(RuntimeError):
     def __init__(self,status,result,retry_after=None):
@@ -52,10 +55,14 @@ def invoke(name,args):
     return outcome['value'],result
 def call(name,args):return invoke(name,args)[0]
 def query(where,sort=None):
-    """Every resource a predicate selects, in the endpoint's order or the one asked for. A page can be short, or empty, and still not be the last; only head:true ends it."""
+    """Every resource a predicate selects, in the endpoint's order or the one asked for. A page is full while the selection goes on; only head:true ends it.
+    A selection the endpoint cannot bound is refused (400 limit-exceeded), with the indexed fields that would narrow it."""
     items=[];after=None;seen=set()
     for _ in range(PAGES):
-        page=call('query',{'where':where,**({'sort':sort} if sort else {}),'request':{'limit':100,**({'after':after} if after else {})}})
+        try:page=call('query',{'where':where,**({'sort':sort} if sort else {}),'request':{'limit':100,**({'after':after} if after else {})}})
+        except BdpHttpError as e:
+            if isinstance(e.result,dict) and e.result.get('code')=='limit-exceeded':raise ValueError('Unbounded selection, not a miss: '+str(e.result.get('detail') or 'the endpoint cannot bound this query.')) from e
+            raise
         items.extend(page['items'])
         if page.get('head'):return {'items':items}
         after=page.get('cursor')
@@ -65,11 +72,12 @@ def query(where,sort=None):
     raise ValueError(f'Incomplete selection: the endpoint was still returning a cursor after {PAGES} pages ({len(items)} resources read). A partial selection is not reported as the whole; narrow it.')
 
 def search_offer():
-    """How the endpoint says it can be searched (stdlib/search in /sys/capabilities): its modes, how many hits a search
-    and each mode may return, where a reply says whether there are more, and the orders it can put matches in."""
-    try:offered=request('/sys/capabilities')['body']['packs']['stdlib']['search']
+    """How the endpoint says it can be searched (the capability metadata of stdlib/search, discovered at
+    /sys/operations/stdlib/search): its modes, how many hits a search and each mode may return, where a reply says
+    whether there are more, and the orders it can put matches in."""
+    try:offered=request(SEARCH)['metadata']['capabilities']
     except (KeyError,TypeError):offered=None
-    if not isinstance(offered,dict) or not isinstance(offered.get('modes'),list) or not offered['modes']:raise ValueError('This endpoint does not advertise stdlib/search modes in /sys/capabilities, so the client cannot search it')
+    if not isinstance(offered,dict) or not isinstance(offered.get('modes'),list) or not offered['modes']:raise ValueError(f'This endpoint does not advertise stdlib/search modes at {SEARCH}, so the client cannot search it')
     return offered
 def best_mode(offered):
     for mode in ('hybrid','lexical'):
@@ -78,14 +86,14 @@ def best_mode(offered):
 def most_hits(offered,mode):
     """The most hits one search in this mode may return, as the endpoint states it."""
     most=(offered.get('modeLimits') or {}).get(mode,offered.get('maxLimit'))
-    if not isinstance(most,int) or isinstance(most,bool) or most<1:raise ValueError(f'The endpoint does not say how many results a {mode} search may return (maxLimit or modeLimits in /sys/capabilities)')
+    if not isinstance(most,int) or isinstance(most,bool) or most<1:raise ValueError(f'The endpoint does not say how many results a {mode} search may return (maxLimit or modeLimits at '+SEARCH+')')
     return most
 def newest_first(offered):
     """The order the endpoint offers for everything a search matches, newest first, and the modes it is offered in."""
     sort=offered.get('sort') or {}
     order=next((o for o in sort.get('orders') or [] if isinstance(o,list) and len(o)==1 and isinstance(o[0],dict) and o[0].get('field')==['body','published'] and o[0].get('order')=='desc'),None)
     modes=[m for m in sort.get('modes') or [] if m in offered['modes']]
-    if not order or not modes:raise ValueError('This endpoint does not offer its matches newest first (stdlib/search sort in /sys/capabilities), so --recent cannot be answered')
+    if not order or not modes:raise ValueError('This endpoint does not offer its matches newest first (stdlib/search sort at '+SEARCH+'), so --recent cannot be answered')
     return order,modes
 def more_in(offered,reply):
     """Whether the endpoint has more than it returned, read from the reply where its capabilities say it says so."""
@@ -93,7 +101,7 @@ def more_in(offered,reply):
     if not isinstance(path,list) or not path:value=None
     else:
         for step in path:value=value.get(step) if isinstance(value,dict) else None
-    if not isinstance(value,bool):raise ValueError('The endpoint did not say whether there are more results than it returned (stdlib/search more in /sys/capabilities, and the reply it names)')
+    if not isinstance(value,bool):raise ValueError('The endpoint did not say whether there are more results than it returned (stdlib/search more at '+SEARCH+', and the reply it names)')
     return value
 def kinds():
     """The kinds of work the endpoint holds, as its archive lists them."""
@@ -102,7 +110,8 @@ def choose(hits,limit,per_source):
     """The hits in the endpoint's order, keeping at most per_source passages of one source."""
     chosen=[];seen={}
     for h in hits:
-        source=h['resource']['body']['source_id']
+        # A resource written since the corpus was last derived is a hit of its own (a post, not a passage), by its id.
+        source=h['resource']['body'].get('source_id') or h['resource']['id']['id']
         if seen.get(source,0)>=per_source:continue
         chosen.append(h);seen[source]=seen.get(source,0)+1
         if len(chosen)>=limit:break
@@ -155,7 +164,7 @@ def search(args):
     # The endpoint applies a filter to a window of its best-ranked matches, so a filtered search can come back short, or empty, with more beyond it.
     if not hits and more:raise ValueError('Not a miss: the endpoint applied the filters to its best-ranked matches only, none passed, and it says more matches exist beyond them. Make the search text more specific, or drop --kind, --voice, --since or --until.')
     limit=args.limit if args.limit is not None else (min(50,asking) if args.sources else 12)
-    chosen=choose(hits,limit,1 if args.sources else 2)
+    chosen=choose([h for h in hits if h['resource']['type']=='chris-bot/passage'] if args.sources else hits,limit,1 if args.sources else 2)
     said='newest first: everything the words match, put in date order by the endpoint' if order else 'endpoint ranking'
     if args.sources:
         # Each hit names its source by reference; those are the sources asked for.
@@ -163,7 +172,8 @@ def search(args):
         found={r['id']['id']:r for r in query(condition('compare',field=['id','id'],op='in',value=ids))['items']} if ids else {}
         if set(found)!=set(ids):raise ValueError('Incomplete source acquisition')
         per={}
-        for h in hits:per[h['resource']['body']['source_id']]=per.get(h['resource']['body']['source_id'],0)+1
+        for h in hits:
+            if h['resource']['type']=='chris-bot/passage':per[h['resource']['body']['source_id']]=per.get(h['resource']['body']['source_id'],0)+1
         items=[{**found[i],'match':{'score':h['score'],'snippet':h['snippet'],'passage':h['resource']['id']['id'],'hits':per[h['resource']['body']['source_id']]}} for i,h in zip(ids,chosen)]
         selection=said+'; one entry per source, by its first passage'
     else:
@@ -190,14 +200,20 @@ def context(ref,unverified=False):
     passages=query({'kind':'all','of':[condition('is-type',type='chris-bot/passage',match='exact'),compare('source_id','eq',source['body']['source_id']),contained]},sort=[{'field':['body','ordinal']}])['items']
     if [r['body']['ordinal'] for r in passages]!=list(range(source['body']['chunk_count'])):raise ValueError('Incomplete linked source context')
     return {'source':source,'passages':passages}
+def listed_only(source):
+    """A piece the endpoint has only the listing of (a talk with no recording to transcribe, a book with no manuscript)."""
+    b=source['body'];link=(b.get('listing') or {}).get('links') or [{'url':b.get('url')}]
+    raise ValueError(f"Listed only: the endpoint has the listing of {b['source_id']} ({b['title']}) and none of its words. Cite it as listed, at {link[0]['url']}; quote nothing from it.")
 def text(ref,unverified=False):
     """The whole piece. By its key: the source with its text filled in, in one request. By a reference: the resource
     it names, then the one its own text or source reference names."""
     if is_key(ref):
         source=by_key(ref,{'expand':['text']});whole=source['body']['text']
+        if whole is None:listed_only(source)
         source={**source,'body':{**source['body'],'text':whole['id']}}
     else:
         named=follow(ref)
+        if named['type']=='chris-bot/source' and named['body'].get('text') is None:listed_only(named)
         whole,source=(named,follow(named['body']['source'])) if named['type']=='chris-bot/text' else (follow(named['body']['text']),named)
     if whole['type']!='chris-bot/text':raise ValueError('Text requires a text Bead')
     return {'source':read_source(source,unverified),'markdown':whole['body']['markdown']}

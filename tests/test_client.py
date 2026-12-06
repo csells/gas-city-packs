@@ -56,7 +56,7 @@ NEWEST=[{'field':['body','published'],'order':'desc'}]
 def offer(*modes,maxLimit=500,modeLimits=None,more=('metadata','more')):
  """What an endpoint's capabilities say of search, as the real one says it."""
  return {'modes':list(modes),'maxLimit':maxLimit,'modeLimits':{'semantic':50} if modeLimits is None else modeLimits,'sort':{'orders':[NEWEST],'modes':['lexical']},**({'more':list(more)} if more else {})}
-def capabilities(*modes,**kw):return (200,{},{'body':{'packs':{'stdlib':{'search':offer(*modes,**kw)}}}})
+def capabilities(*modes,**kw):return (200,{},{'id':{'id':OFFER[1:]},'type':'core/operation','metadata':{'capabilities':offer(*modes,**kw)}})
 def success(value,more=None):
  """A search reply. `more` is said in the reply's metadata, and in the header, as the real endpoint says it."""
  return (200,{} if more is None else {'Chris-Bot-More-Results':more},{'outcome':{'kind':'success','value':value},**({} if more is None else {'metadata':{'more':more=='true'}})})
@@ -74,6 +74,9 @@ def passage(ident,source,published='2020-01-01',kind='blog'):
 def hit(ident,source,score,**kw):return {'resource':passage(ident,source,**kw),'score':score,'snippet':'…'+ident+'…'}
 def argument(asked,name):return next((a['value'] for a in asked['body']['arguments'] if a['name']==name),None)
 SEARCH,QUERY,CAPS='/stdlib/search/-/call','/stdlib/query/-/call','/sys/capabilities'
+# Where stdlib/search's capability metadata is discovered: the endpoint's discovery extension (/sys/operations), which
+# it keeps until RC4 defines discovery (Core 0.2.3 RC3.1 dropped the root).
+OFFER='/sys/operations/stdlib/search'
 
 class ClientTests(unittest.TestCase):
  def test_safe_call_uses_the_core_023_action_fence(self):
@@ -132,7 +135,7 @@ class ClientTests(unittest.TestCase):
 class SearchModeTests(unittest.TestCase):
  """Which search the client asks for, given what an endpoint says it offers."""
  def search(self,modes,*args):
-  with Endpoint({CAPS:capabilities(*modes),SEARCH:searching(offer(*modes),success([hit('a','one',2.5)],'false'))}) as e:
+  with Endpoint({OFFER:capabilities(*modes),SEARCH:searching(offer(*modes),success([hit('a','one',2.5)],'false'))}) as e:
    return Run(e.origin,'search','go_router',*args),e
  def test_hybrid_is_used_when_the_endpoint_offers_it(self):
   run,e=self.search(['lexical','semantic','hybrid'])
@@ -147,13 +150,13 @@ class SearchModeTests(unittest.TestCase):
   run,e=self.search(['lexical','semantic','hybrid'],'--mode','semantic')
   self.assertEqual(run.code,0,run.err)
   self.assertEqual([argument(e.calls(SEARCH)[0],'mode'),argument(e.calls(SEARCH)[0],'limit')],['semantic',50],'a semantic search asks for no more than the 50 the endpoint returns')
-  self.assertEqual(len(e.calls(CAPS)),1)
+  self.assertEqual(len(e.calls(OFFER)),1)
   run,e=self.search(['lexical','semantic','hybrid'],'--mode','hybrid')
   self.assertEqual(argument(e.calls(SEARCH)[0],'limit'),100)
   run,e=self.search(['lexical','semantic','hybrid'],'--mode','semantic','--limit','60')
   self.assertEqual((run.code,run.text),(1,''));self.assertIn('--limit must be between 1 and 50',run.err);self.assertEqual(e.calls(SEARCH),[])
  def test_an_endpoint_that_states_a_smaller_limit_is_asked_for_no_more(self):
-  with Endpoint({CAPS:capabilities('lexical',maxLimit=30),SEARCH:searching(offer('lexical',maxLimit=30),success([hit('a','one',2.5)],'false'))}) as e:
+  with Endpoint({OFFER:capabilities('lexical',maxLimit=30),SEARCH:searching(offer('lexical',maxLimit=30),success([hit('a','one',2.5)],'false'))}) as e:
    run=Run(e.origin,'search','go_router')
    self.assertEqual((run.code,argument(e.calls(SEARCH)[0],'limit')),(0,30),run.err)
  def test_recent_asks_the_endpoint_for_newest_first_in_a_mode_it_offers_that_in(self):
@@ -164,7 +167,7 @@ class SearchModeTests(unittest.TestCase):
   run,e=self.search(['lexical','hybrid'],'--recent','--mode','hybrid')
   self.assertEqual((run.code,run.text),(1,''));self.assertIn('newest first only in mode lexical',run.err);self.assertEqual(e.calls(SEARCH),[])
  def test_an_endpoint_that_advertises_no_search_is_an_error(self):
-  with Endpoint({CAPS:(200,{},{'body':{'packs':{'stdlib':{}}}}),SEARCH:success([])}) as e:
+  with Endpoint({OFFER:(200,{},{'metadata':{}}),SEARCH:success([])}) as e:
    run=Run(e.origin,'search','go_router')
    self.assertEqual((run.code,run.text),(1,''))
    self.assertIn('search',run.err)
@@ -180,32 +183,32 @@ class FailureTests(unittest.TestCase):
   self.assertEqual((run.code,run.text),(1,''),run.err);self.assertNotIn('Traceback',run.err)
   for words in said:self.assertIn(words,run.err)
  def test_a_refused_mode_is_reported_and_not_answered_as_another(self):
-  with Endpoint({CAPS:capabilities('lexical'),SEARCH:problem(400,'search-mode-unsupported',detail='Search mode "semantic" is not offered; offered: lexical')}) as e:
+  with Endpoint({OFFER:capabilities('lexical'),SEARCH:problem(400,'search-mode-unsupported',detail='Search mode "semantic" is not offered; offered: lexical')}) as e:
    self.failed(Run(e.origin,'search','go_router','--mode','semantic'),'BDP HTTP 400','search-mode-unsupported','offered: lexical','not answered as another mode')
    self.assertEqual(len(e.calls(SEARCH)),1)
  def test_an_advertised_mode_that_cannot_be_served_fails_once_and_says_so(self):
-  with Endpoint({CAPS:capabilities('lexical','hybrid'),SEARCH:problem(503,'temporarily-unavailable','after-state-change','Search mode hybrid is advertised but this deployment cannot serve it')}) as e:
+  with Endpoint({OFFER:capabilities('lexical','hybrid'),SEARCH:problem(503,'temporarily-unavailable','after-state-change','Search mode hybrid is advertised but this deployment cannot serve it')}) as e:
    self.failed(Run(e.origin,'search','go_router'),'BDP HTTP 503','temporarily-unavailable','--mode lexical')
    self.assertEqual([argument(a,'mode') for a in e.calls(SEARCH)],['hybrid'])
  def test_a_failure_that_waiting_can_cure_is_tried_again(self):
   answers=[problem(503,'temporarily-unavailable','after-delay','The database is busy'),success([hit('a','one',2.5)],'false')]
-  with Endpoint({CAPS:capabilities('lexical'),SEARCH:lambda asked:answers.pop(0)}) as e:
+  with Endpoint({OFFER:capabilities('lexical'),SEARCH:lambda asked:answers.pop(0)}) as e:
    run=Run(e.origin,'search','go_router','--mode','lexical')
    self.assertEqual((run.code,run.out['shown'],len(e.calls(SEARCH))),(0,1,2),run.err)
  def test_too_many_requests_says_how_long_to_wait(self):
-  with Endpoint({CAPS:capabilities('lexical'),SEARCH:problem(429,'rate-limited','after-delay','Too many requests',{'Retry-After':'7'})}) as e:
+  with Endpoint({OFFER:capabilities('lexical'),SEARCH:problem(429,'rate-limited','after-delay','Too many requests',{'Retry-After':'7'})}) as e:
    self.failed(Run(e.origin,'search','go_router','--mode','lexical'),'BDP HTTP 429','Retry-After: 7','rate-limited')
    self.assertEqual(len(e.calls(SEARCH)),1)
  def test_a_server_error_is_reported(self):
-  with Endpoint({CAPS:capabilities('lexical'),SEARCH:problem(500,'internal-error'),'/opaque/eA':problem(500,'internal-error')}) as e:
+  with Endpoint({OFFER:capabilities('lexical'),SEARCH:problem(500,'internal-error'),'/opaque/eA':problem(500,'internal-error')}) as e:
    self.failed(Run(e.origin,'search','go_router','--mode','lexical'),'BDP HTTP 500','internal-error')
    self.failed(Run(e.origin,'context','opaque/eA'),'BDP HTTP 500');self.failed(Run(e.origin,'text','opaque/eA'),'BDP HTTP 500')
  def test_an_operation_that_did_not_succeed_is_reported(self):
   for answer in [{'outcome':{'kind':'failure','problem':{'code':'limit-exceeded'}}},{'outcome':None},{}]:
-   with Endpoint({CAPS:capabilities('lexical'),SEARCH:(200,{'Chris-Bot-More-Results':'false'},answer)}) as e:
+   with Endpoint({OFFER:capabilities('lexical'),SEARCH:(200,{'Chris-Bot-More-Results':'false'},answer)}) as e:
     self.failed(Run(e.origin,'search','go_router','--mode','lexical'),'did not succeed')
  def test_an_answer_that_is_not_json_is_reported(self):
-  with Endpoint({CAPS:capabilities('lexical'),SEARCH:(200,{},b'<html>edge error</html>')}) as e:
+  with Endpoint({OFFER:capabilities('lexical'),SEARCH:(200,{},b'<html>edge error</html>')}) as e:
    self.failed(Run(e.origin,'search','go_router','--mode','lexical'),'not JSON','<html>edge error')
  def test_an_endpoint_that_cannot_be_reached_is_reported(self):
   with socket.socket() as s:s.bind(('127.0.0.1',0));closed='http://127.0.0.1:%d'%s.getsockname()[1]
@@ -215,19 +218,19 @@ class FailureTests(unittest.TestCase):
    self.failed(Run(e.origin,'context','opaque/eA'),'Unexpected BDP representation')
  def test_a_search_that_does_not_say_whether_there_is_more_is_reported(self):
   # A header alone is not the reply: the client reads where the capabilities say.
-  with Endpoint({CAPS:capabilities('lexical'),SEARCH:(200,{'Chris-Bot-More-Results':'true'},{'outcome':{'kind':'success','value':[hit('a','one',2.5)]}})}) as e:
+  with Endpoint({OFFER:capabilities('lexical'),SEARCH:(200,{'Chris-Bot-More-Results':'true'},{'outcome':{'kind':'success','value':[hit('a','one',2.5)]}})}) as e:
    self.failed(Run(e.origin,'search','go_router','--mode','lexical'),'whether there are more results')
-  with Endpoint({CAPS:capabilities('lexical',more=None),SEARCH:success([hit('a','one',2.5)],'true')}) as e:
+  with Endpoint({OFFER:capabilities('lexical',more=None),SEARCH:success([hit('a','one',2.5)],'true')}) as e:
    self.failed(Run(e.origin,'search','go_router','--mode','lexical'),'whether there are more results')
  def test_a_search_too_broad_to_rank_is_reported_as_too_broad_with_the_endpoints_advice(self):
   broad=(400,{},{'status':400,'code':'limit-exceeded','retry':'never','limit':'search-work','detail':'This search is too broad: its words are so common in the archive that it cannot be ranked in time. Add a more specific word.'})
-  with Endpoint({CAPS:capabilities('lexical','hybrid'),SEARCH:broad}) as e:
+  with Endpoint({OFFER:capabilities('lexical','hybrid'),SEARCH:broad}) as e:
    run=Run(e.origin,'search','the')
    self.failed(run,'Too broad, not a miss','Add a more specific word.','Search again with a more specific term')
    self.assertNotIn('not answered as another mode',run.err)
    self.assertEqual(len(e.calls(SEARCH)),1)
  def test_a_filter_that_passes_nothing_while_more_matches_exist_is_not_a_miss(self):
-  with Endpoint({CAPS:capabilities('lexical'),'/archive':(200,{},{'body':{'shelves':[{'kind':'book'},{'kind':'blog'}]}}),SEARCH:success([],'true')}) as e:
+  with Endpoint({OFFER:capabilities('lexical'),'/archive':(200,{},{'body':{'shelves':[{'kind':'book'},{'kind':'blog'}]}}),SEARCH:success([],'true')}) as e:
    self.failed(Run(e.origin,'search','flutter','--kind','book','--mode','lexical'),'Not a miss')
  def test_a_short_or_empty_page_with_a_cursor_is_followed_to_the_last(self):
   # In the order the endpoint was asked for: the client sorts nothing itself.

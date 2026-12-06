@@ -3,8 +3,9 @@
 The skill uses the public Core 0.2.3 endpoint at
 https://chris-bot.sellsbrothers.com/. No endpoint configuration is needed for
 normal use.
-`CHRIS_BOT_BDP_ORIGIN` can select an explicit candidate for testing. No credentials or inference live
-in this endpoint; the caller's agent supplies reasoning and voice.
+`CHRIS_BOT_BDP_ORIGIN` can select an explicit candidate for testing. Reads need no
+credential, and no inference lives in this endpoint; the caller's agent supplies
+reasoning and voice. Writing the site is [the site workflow](site.md).
 
 Use the bundled Python client, keeping retrieval backstage:
 
@@ -21,7 +22,8 @@ the words of their title, heading and text. The terms together are one search
 text: a name, a few words or a whole question. Words match whole, with stemming,
 so search `evangelist`, not `evangel`. `go_router`, `go-router`, `GoRouter` and
 `go router` find one another; `gorouter` finds only passages that spell it joined.
-The client first reads the endpoint's search capabilities (`/sys/capabilities`):
+The client first reads the endpoint's search capabilities (the `metadata.capabilities`
+of `/sys/operations/stdlib/search`):
 the modes it offers, how many hits a search and each mode returns, where a reply
 says whether there are more, and the orders it offers. It uses `hybrid` when
 offered, otherwise `lexical`. The output's `mode` says which; `--mode` names one.
@@ -60,9 +62,11 @@ A miss does not prove Chris never wrote about it.
 ## Read the evidence
 
 The representation has structured `id` (`scope`, `id`), a type path, an
-`authority` naming the package version, and domain `body`. The scope is
-unversioned: no resource carries a revision, and an id the endpoint no longer
-holds answers 404. Read `body.text`, `body.others`,
+`authority` naming where its type is defined (`sys/types/chris-bot`, pinned at
+the version of the types; the type's own definition is at `sys/types/` plus the
+type path), and domain `body`. The scope is versioned: what Chris wrote (a post,
+a page, a corpus source) carries its revision, and what the endpoint computes
+from it (sources, passages, texts) carries none and has no history. Read `body.text`, `body.others`,
 `body.genre` and `body.attribution`. The original source ID remains `body.source_id`.
 Attribution spans use UTF-16 offsets into the original text. First-person facts
 require eligible supporting spans; inferred labels, fiction and others' words
@@ -99,22 +103,30 @@ what was said.
 ## Native wire
 
 GET `/` for the ServiceDescriptor and discovery links.
-GET `/sys/capabilities` for live capabilities; GET `/bdp/openapi` for the static
-contract. GET `/-/list` for List, a page at a time; GET `/{id}` for a resource.
+GET `/sys/capabilities` for live Core capabilities; the installed types and
+operations are under `/sys/types/` and `/sys/operations/`, the endpoint's own
+discovery extension, not Core (Core 0.2.3 RC3.1 dropped those roots until RC4;
+the capabilities' `metadata.extensions` and the contract say so); GET `/bdp/openapi` for
+the static contract. GET `/-/list` for List, a page at a time; GET `/{id}` for a resource.
 Projection uses `?select=` JSON or baseline `?include=`, `?omit=`, `?expand=`.
 List filters use `?where=` JSON; a field path starts at an envelope member
 (`body`, `id`, `type`, `metadata`, …), and any other start is refused. Actions
 follow the raw `/-/` fence: export is `/-/export`, the one bulk read, a JSONL
-stream between `export-begin` and `export-end` lines. Nothing here has a
-revision: history (`/-/revisions`) is refused 405, and pinned reads and
-revision export are refused 400. There is no change feed.
-List returns `items`, opaque `cursor`, and `head:true` at exhaustion; it
-continues only by `after` (a position such as `from` is refused). A page can
+stream between `export-begin` and `export-end` lines. What Chris wrote (posts,
+pages, files, corpus documents) is versioned: history is `/{id}/-/revisions`,
+a pinned read `?revision=`, and the change feed `/sys/changes/-/pull`. What the
+endpoint computes (sources, texts, passages) has no revision: its history is
+refused 400.
+List returns `items`, an opaque `cursor` while there is more, and `head:true`
+and no cursor at exhaustion; it continues only by `after` (a position such as `from` is refused). A page can
 be short, or empty, and still not be the last: a condition on a field with no
 index is scanned within a budget. Only `head:true` ends a selection. The client
 follows up to 20 pages, then fails instead of reporting part of a selection.
 A cursor binds the publication and selection. Use returned IDs rather than
-guessing URL encodings.
+guessing URL encodings. List's `sort` is a list of `{"field": [...], "direction":
+"asc"|"desc"}` and orders as text (`10` before `9`); stdlib query's `sort` names
+the direction `order` and orders numbers by value, so a passage's `ordinal` is
+put in order through query.
 
 POST `/stdlib/search/-/call` with JSON named arguments and a unique idempotencyKey:
 
@@ -128,7 +140,7 @@ each passage comes back, and `where` filters. A snippet marks matched words
 with `<mark>` and `</mark>`. A passage carries a `source` reference, and its
 `range` in the source's whole text (`texts/…`, which the source's `text`
 reference names), counted in characters. The reply's `metadata.more` (where
-the capabilities' `more` says) and the `Chris-Bot-More-Results` header say
+search's capabilities' `more` says) and the `Chris-Bot-More-Results` header say
 whether there are more. `sort` with `[{"field":["body","published"],"order":"desc"}]`
 is this endpoint's extension: in a `lexical` search it puts everything the words
 match newest first. A mode the endpoint does not offer
@@ -139,7 +151,11 @@ root-addressed FieldPath arrays. Substring matching is literal and
 case-sensitive. Passages carry no search field; a filter on one is refused.
 Ordered comparisons are lexical under this draft. `stdlib/count` answers for
 everything, a type or a kind, and refuses a count it would have to scan too far
-for. Unoffered features refuse.
+for. Unoffered features refuse; a call to an operation the endpoint does not
+have is 404. `/sys/capabilities` advertises Core's primitives only. What each
+operation offers (search's modes, limits, snippet marks, `sort` and `more`;
+query's `via`) is that operation's capability metadata: `metadata.capabilities`
+of its definition at `/sys/operations/stdlib/<name>`.
 
 The client sends an empty User-Agent for the existing edge policy. Optional
 `CHRIS_BOT_HTTP_LOG` retains full receipts, including query text. Errors fail
@@ -152,7 +168,8 @@ asks for that. Never treat failures as no matches.
 The optional local `verify` wording check is not factual or voice certification;
 `--max-words` applies only to an actual user-requested word bound.
 
-Pinned Core 0.2.3 source (third release candidate): `gastownhall/bdp` main
-`008bd8b43876aae1801080fa986c9a3b7cbb180a`. The independent read-only checker
-is upstream's `scripts/current-provider-kit.mjs`; its source/coverage pins are
-recorded with release verification. Protocol qualification and conversation evaluation are separate.
+Pinned Core 0.2.3 source: `gastownhall/bdp`
+`aa9bf97819675653868ba40c2fbb0208e0fc7b9e`, the spec revision of upstream
+`main` past the `bdp-core-0.2.3-rc3.1` tag. The independent read-only
+checker is upstream's `scripts/current-provider-kit.mjs`; its pin and the
+correction it needs are recorded with release verification. Protocol qualification and conversation evaluation are separate.
