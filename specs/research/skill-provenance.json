@@ -1,11 +1,11 @@
 {
   "source": "csells/sb8",
-  "commit": "e83bc30a7",
+  "commit": "9f5a4e8d7",
   "path": "chris-bot/skill/chris-bot",
   "pack": "csells/chrisbot 3.0.0",
   "files": {
     "SKILL.md": "dc55a60b7df60ef8a5111f01ef19231860e1a316cc9ef6bdb7af304463f0e2a4",
-    "references/bdp.md": "bca59dffa0b22151ced71359dd4e3064de14ef95bdfa242fdfbc0477cf1e7a9b",
+    "references/bdp.md": "a085527631cd88fe58fd6d47f0ff5c20e68190943c0833ca0eb058bbbc479c81",
     "references/career.md": "92c922f7c6827f50703cf69e64ea0e45877796d6b410035086704374ab05d3dc",
     "references/conversation.md": "d60c97d2cf7452d97a906c8943739d4ea21d9a8b8e2b45d0c64ece59d07c32eb",
     "references/site.md": "1213d150841246fa8309698b79fe2ea50a104df3716d67e2b1e8aea357119368",

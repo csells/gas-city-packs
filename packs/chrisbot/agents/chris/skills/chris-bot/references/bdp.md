@@ -108,7 +108,8 @@ what was said.
 GET `/` for the ServiceDescriptor and discovery links.
 GET `/sys/capabilities` for live Core capabilities; the installed types and
 operations are declared under `/sys/types/` and `/sys/operations/` (BeadType,
-RelationshipType and Operation beads), and `stdlib/reflect` lists them all; GET `/bdp/openapi` for
+RelationshipType and Operation beads), and `stdlib/reflect` lists them all, each as its bare
+PackageMember body (`packageAuthority`, `memberName`, then its schema or signature); GET `/bdp/openapi` for
 the static contract. A type condition names a TypeRef and matches by is-a
 unless asked for `exact`: `{"kind":"is-type","type":{"type":"chris-bot/source"},"match":"exact"}`;
 `{"type":"chris-bot"}` is every chris-bot type but the two relationship types,

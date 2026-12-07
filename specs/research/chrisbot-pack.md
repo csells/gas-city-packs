@@ -184,7 +184,7 @@ name the endpoint's old host, and that host is dropped at the endpoint's
 promotion with no forward; so the version is a major one. 2.0.0 stays the
 release at the old host (above, "2.0.0"). 3.0.0 carries the rename and the
 read-only skill, both above: the skill as it is in csells/sb8 commit
-`e83bc30a7` (the hashes in [skill-provenance.json](skill-provenance.json),
+`9f5a4e8d7` (the hashes in [skill-provenance.json](skill-provenance.json),
 which names the release), for the endpoint as it is promoted: the `chris-bot`
 package 5.0.0 over BDP Core 0.2.3 on upstream's draft reflection spec
 (gastownhall/bdp#653, protocol revision `core-0.2.3-r653-2`). That endpoint
@@ -195,7 +195,14 @@ id with a revision; `tests/test_typeref.py` holds the scripts to TypeRefs (it
 fails on the skill of `a00bf7da0`). It is published only with the endpoint's
 promotion.
 
-Checked again on 2026-12-06 with the skill of sb8 `e83bc30a7`: the pack's 41
+Carried again on 2026-12-07 from sb8 `9f5a4e8d7`, where the endpoint's
+`stdlib/reflect` began answering each member as its bare PackageMember body:
+one sentence of `references/bdp.md` says so, and the other six files are the
+same bytes as before. The skill calls no reflect, so its scripts did not
+change. The pack's 41 tests pass (Python 3.14), and sb8's read-only guard
+over the pack passes its six tests.
+
+Checked on 2026-12-06 with the skill of sb8 `e83bc30a7`: the pack's 41
 tests pass; sb8's read-only guard over the pack passes; the Gas City checks
 below pass; and against the staged endpoint (sb8 plan 0024, "Staged for
 review") the skill's views equal the staged website's (sb8
