@@ -199,8 +199,10 @@ Carried again on 2026-12-07 from sb8 `9f5a4e8d7`, where the endpoint's
 `stdlib/reflect` began answering each member as its bare PackageMember body:
 one sentence of `references/bdp.md` says so, and the other six files are the
 same bytes as before. The skill calls no reflect, so its scripts did not
-change. The pack's 41 tests pass (Python 3.14), and sb8's read-only guard
-over the pack passes its six tests.
+change. The pack's 41 tests pass (Python 3.14), sb8's read-only guard over
+the pack passes its six tests, and against the staged endpoint the skill's
+views equal the staged website's, 11 of 11 (sb8
+`scripts/staging/skill-views.mjs`). The Gas City checks were not run again.
 
 Checked on 2026-12-06 with the skill of sb8 `e83bc30a7`: the pack's 41
 tests pass; sb8's read-only guard over the pack passes; the Gas City checks
