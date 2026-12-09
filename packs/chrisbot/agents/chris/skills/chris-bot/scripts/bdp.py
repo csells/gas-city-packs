@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Deterministic BDP retrieval; no credentials, models or non-BDP routes."""
-import argparse,json,os,re,sys,time,uuid,urllib.request,urllib.parse,urllib.error
+import argparse,http.client,json,os,re,sys,time,uuid,urllib.request,urllib.parse,urllib.error
 MEDIA='application/json'
 BASE=os.environ.get('CHRIS_BOT_BDP_ORIGIN','https://bdp.sellsbrothers.com').rstrip('/')
 MODES=['lexical','semantic','hybrid']
@@ -9,22 +9,27 @@ MODES=['lexical','semantic','hybrid']
 HITS=100
 # A selection is followed through at most this many pages of 100. Past that the client reports it incomplete.
 PAGES=20
-# Where the endpoint describes stdlib/search: its discovery extension (not Core, which since 0.2.3 RC3.1 discovers no
-# operations; RC4's stdlib profile will).
-SEARCH='/sys/operations/stdlib/search'
+# Where the endpoint keeps the standard library's operations: BDP addresses a package's member at
+# /sys/packages/<binding>/<memberName>. An operation's declaration is read there, and it is called there.
+STDLIB='/sys/packages/stdlib/'
+SEARCH=STDLIB+'search'
+# `related` compares a piece with its nearest neighbours in this many similar calls.
+RELATED=3
+# `check` makes at most this many lint and duplicates calls. A list that needs more is refused whole, to be checked in parts.
+CHECKS=40
 
 class BdpHttpError(RuntimeError):
     def __init__(self,status,result,retry_after=None):
         self.status=status;self.result=result
         super().__init__(f'BDP HTTP {status}{f" (Retry-After: {retry_after})" if retry_after else ""}: {json.dumps(result)}')
 
-CALL=re.compile(r'^/stdlib/[a-z]+/-/call$')
+CALL=re.compile(r'^'+STDLIB+r'[a-z]+/-/call$')
 def exchange(path,body=None):
     """One request: the decoded answer and its response headers. Anything but a 200 with a JSON body raises."""
     target=urllib.parse.urljoin(BASE+'/',path)
     if urllib.parse.urlsplit(target).netloc!=urllib.parse.urlsplit(BASE).netloc:raise ValueError('Cross-origin BDP request refused')
     # The skill only reads: the one request with a body is a stdlib call, a read.
-    if body is not None and not CALL.search(urllib.parse.urlsplit(target).path):raise ValueError('This client only reads: a request with a body is a stdlib call (/stdlib/<operation>/-/call)')
+    if body is not None and not CALL.search(urllib.parse.urlsplit(target).path):raise ValueError('This client only reads: a request with a body is a stdlib call ('+STDLIB+'<operation>/-/call)')
     headers={'Accept':MEDIA,'User-Agent':''}
     if body is not None:headers['Content-Type']=MEDIA
     req=urllib.request.Request(target,headers=headers,data=None if body is None else json.dumps(body).encode())
@@ -33,6 +38,10 @@ def exchange(path,body=None):
             with urllib.request.urlopen(req,timeout=90) as r:raw=r.read().decode();status=r.status;got=r.headers
         except urllib.error.HTTPError as e:
             status=e.code;raw=e.read().decode();got=e.headers
+        except http.client.IncompleteRead as e:
+            # The connection ended before the whole answer arrived. There is nothing to decode, and asking again can help.
+            if attempt<2:time.sleep(2**attempt);continue
+            raise RuntimeError(f'BDP sent an incomplete answer three times (the last time {len(e.partial)} bytes of {target} arrived, fewer than it said). Not a miss: try again.') from e
         try:result=json.loads(raw);decoded=True
         except json.JSONDecodeError:result={'detail':raw[:400]};decoded=False
         kept={k:got.get(k) for k in ('Retry-After',) if got.get(k) is not None}
@@ -52,7 +61,7 @@ def condition(kind,**fields):return {'kind':'cond','condition':{'kind':kind,**fi
 def compare(name,op,value):return condition('compare',field=['body',*name.split('.')],op=op,value=value)
 def invoke(name,args):
     """The operation's value and the whole reply it came in."""
-    result,_=exchange('/stdlib/'+name+'/-/call',{'arguments':[{'name':k,'value':v} for k,v in args.items()],'idempotencyKey':uuid.uuid4().hex})
+    result,_=exchange(STDLIB+name+'/-/call',{'arguments':[{'name':k,'value':v} for k,v in args.items()],'idempotencyKey':uuid.uuid4().hex})
     outcome=result.get('outcome') if isinstance(result,dict) else None
     if not isinstance(outcome,dict) or outcome.get('kind')!='success':raise ValueError('BDP operation did not succeed: '+json.dumps(result))
     return outcome['value'],result
@@ -76,7 +85,7 @@ def query(where,sort=None):
 
 def search_offer():
     """How the endpoint says it can be searched (the capability metadata of stdlib/search, discovered at
-    /sys/operations/stdlib/search): its modes, how many hits a search and each mode may return, where a reply says
+    /sys/packages/stdlib/search): its modes, how many hits a search and each mode may return, where a reply says
     whether there are more, and the orders it can put matches in."""
     try:offered=request(SEARCH)['metadata']['capabilities']
     except (KeyError,TypeError):offered=None
@@ -151,7 +160,11 @@ def search(args):
     for key,value in [('kind',args.kind),('voice',args.voice)]:
         if value:filters.append(compare(key,'eq',value))
     if args.since:filters.append(compare('published','ge',args.since))
-    if args.until:filters.append(compare('published','lt',args.until))
+    if args.until:
+        # The endpoint compares by JSON type in one order, null below every string (BDP Core 0.2.3, upstream main): an
+        # upper bound alone also selects every undated passage. A lower bound beside it keeps a date filter to the dated.
+        if not args.since:filters.append(compare('published','ge',''))
+        filters.append(compare('published','lt',args.until))
     asked={'text':' '.join(args.terms),'mode':mode,'select':{'omit':[]},'limit':asking,**({'sort':order} if order else {})}
     if filters:asked['where']={'kind':'all','of':filters}
     try:hits,reply=invoke('search',asked)
@@ -220,6 +233,126 @@ def text(ref,unverified=False):
         whole,source=(named,follow(named['body']['source'])) if named['type']=='chris-bot/text' else (follow(named['body']['text']),named)
     if whole['type']!='chris-bot/text':raise ValueError('Text requires a text Bead')
     return {'source':read_source(source,unverified),'markdown':whole['body']['markdown']}
+def bounds(name,*keys):
+    """What one call of a stdlib operation reads and returns, as its declaration's capability metadata states it."""
+    try:offered=request(STDLIB+name)['metadata']['capabilities']
+    except (KeyError,TypeError):offered={}
+    for key in keys:
+        if not isinstance(offered.get(key),int) or isinstance(offered.get(key),bool) or offered[key]<1:raise ValueError(f'The endpoint does not state {key} for stdlib/{name} (at {STDLIB}{name}), so the client cannot size its calls to it')
+    return [offered[key] for key in keys]
+def among(ids):return condition('compare',field=['id','id'],op='in',value=ids)
+def named(listed):return listed['body'].get('name') or listed['body'].get('title')
+def lists_of(source):
+    """The lists a piece is in: its topics', found by their slugs in one list request, or else its collection. A
+    piece under no topic and in no collection is in none."""
+    slugs=[t['slug'] for t in source['body'].get('topics') or []]
+    if slugs:
+        where=[{'kind':'is-type','type':{'type':'chris-bot/tag'},'match':'exact'},{'kind':'compare','field':['body','slug'],'op':'in','value':slugs}]
+        found=request('/-/list?'+urllib.parse.urlencode({'where':json.dumps(where),'limit':str(len(slugs))}))['items']
+        if {l['body']['slug'] for l in found}!=set(slugs):raise ValueError('Incomplete topic lists: the endpoint did not return the list of every topic the piece names')
+        return sorted(found,key=lambda l:slugs.index(l['body']['slug']))
+    if source['body'].get('collection'):return [follow(source['body']['collection']['collection'])]
+    return []
+def found_like(source,unverified):
+    """The pieces one search for a piece's title and summary finds, best first, and what the endpoint said if it would
+    not rank those words. A list says a piece is filed with another; the search says it is about the same thing."""
+    offered=search_offer();mode=best_mode(offered['modes']);b=source['body']
+    asked={'text':' '.join(x for x in (b.get('title'),b.get('summary')) if x),'mode':mode,'select':{'include':['/body/source']},'limit':min(HITS,most_hits(offered,mode))}
+    if not unverified:asked['where']={'kind':'all','of':[compare('attribution.confidence','ne','unverified')]}
+    try:hits=call('search',asked)
+    except BdpHttpError as e:
+        # Words so common the endpoint will not rank them: said in the answer, and the lists are gone by alone.
+        if isinstance(e.result,dict) and e.result.get('code')=='limit-exceeded' and e.result.get('limit')=='search-work':
+            return [],'The endpoint would not rank a search for this piece\'s title and summary ('+str(e.result.get('detail') or 'its words are too common')+'), so it is compared only with the pieces listed with it.'
+        raise
+    if not isinstance(hits,list):raise ValueError('The endpoint answered a search with something other than a list of hits')
+    ids=[]
+    for h in hits:
+        r=h['resource'];other=r['body']['source']['id'] if r['type']=='chris-bot/passage' else r['id']['id'] if r['type']=='chris-bot/source' else None
+        if other and other!=source['id']['id'] and other not in ids:ids.append(other)
+    return ids,None
+def listed_as(source):
+    """A piece as a list would enter it."""
+    b=source['body']
+    return {'source':source['id'],**{key:b.get(key) for key in ('source_id','kind','subkind','title','published','section','summary','url','authors','topics')},'has_text':b.get('text') is not None,'listing':b.get('listing')}
+def related(ref,limit,unverified=False):
+    """The pieces most like one piece. Compared first are those a search for its title and summary finds, then those
+    listed with it. The endpoint's similar ranks the pairs of a whole selection and returns the best of them, so the
+    piece is sent with only as many others as leave room for every pair."""
+    source=source_of(ref,unverified);me=source['id']['id'];lists=lists_of(source)
+    shared={};near={};entry={}
+    for listed in lists:
+        entries=listed['body']['entries'];ids=[e['source']['id'] for e in entries]
+        if me not in ids:raise ValueError(f"Incomplete list: {listed['id']['id']} does not list {source['body']['source_id']}, which names it")
+        mine=ids.index(me)
+        for at,e in enumerate(entries):
+            other=ids[at];away=abs(at-mine)
+            if other==me:continue
+            shared.setdefault(other,[]).append(named(listed));near[other]=min(near.get(other,away),away);entry[other]=e
+    found,note=found_like(source,unverified)
+    pairs,=bounds('similar','maxLimit')
+    n=int(((8*pairs+1)**.5-1)/2)
+    # The search's best fill all but one of the calls, the list's nearest the last, and what is left of the search
+    # only the room the lists leave: a list of the piece's own is never crowded out by a search of common words.
+    first=found[:n*(RELATED-1)]
+    listed=sorted((other for other in shared if other not in first),key=lambda other:(-len(shared[other]),near[other]))
+    candidates=[*first,*listed[:n],*(other for other in found if other not in first and other not in listed[:n]),*listed[n:]]
+    candidates=list(dict.fromkeys(candidates))
+    if not candidates:raise ValueError(f"The endpoint lists {source['body']['source_id']} under no topic and in no collection, and a search for its title and summary finds no other piece, so there are no pieces to compare it with")
+    compared=candidates[:n*RELATED]
+    if limit is not None and not 1<=limit<=n*RELATED:raise ValueError(f'--limit must be between 1 and {n*RELATED}: the piece is compared with at most that many others')
+    score={}
+    for start in range(0,len(compared),n):
+        for pair in call('similar',{'type':'chris-bot/source','fields':[['body','title'],['body','summary'],['body','tags']],'where':among([me,*compared[start:start+n]]),'threshold':0,'limit':pairs}):
+            a,b=pair['a']['id'],pair['b']['id']
+            if me in (a,b) and pair['score']>0:score[b if a==me else a]=pair['score']
+    best=sorted((other for other in compared if other in score),key=lambda other:-score[other])[:limit or 5]
+    # A piece the search found and no list gave is read for what a list would have said of it.
+    unlisted=[other for other in best if other not in entry]
+    if unlisted:
+        read={r['id']['id']:r for r in query(among(unlisted))['items']}
+        if set(read)!=set(unlisted):raise ValueError('Incomplete answer: the endpoint did not return every piece its search found')
+        for other in unlisted:entry[other]=listed_as(read[other])
+    b=source['body']
+    return {'source':{key:b.get(key) for key in ('source_id','title','published','url')},'lists':[named(l) for l in lists],'found':len(found),'candidates':len(candidates),'compared':len(compared),
+            'selection':'the best of the pieces a search for its title and summary finds, and of the pieces listed with it those that share most of its lists and are nearest in a list\'s order; ranked by the endpoint\'s word similarity of title, summary and tags. Not every piece on the subject: search for that.',
+            **({'note':note} if note else {}),
+            'items':[{**entry[other],'match':{'score':score[other],'shared':shared.get(other,[])}} for other in best]}
+def around(ref,depth,unverified=False):
+    """The passages before and after one passage (a search hit) in its piece: one graph call along next-passage."""
+    root=follow(ref)
+    if root['type']!='chris-bot/passage':raise ValueError('Around requires a passage: a search hit, by the id the search gave')
+    if root['body'].get('attribution',{}).get('confidence')=='unverified' and not unverified:raise ValueError('Unverified transcript: use --unverified only to examine the transcript as an artifact, never as verified personal testimony.')
+    walked=call('graph',{'roots':[{'id':root['id']['id']}],'edgeTypes':['chris-bot/next-passage'],'direction':'both','depth':depth,'select':{'omit':[]}})
+    passages=sorted((node['resource'] for node in walked['nodes']),key=lambda r:r['body']['ordinal'])
+    ordinals=[r['body']['ordinal'] for r in passages]
+    if root['body']['ordinal'] not in ordinals or ordinals!=list(range(ordinals[0],ordinals[0]+len(ordinals))) or {r['body']['source_id'] for r in passages}!={root['body']['source_id']}:raise ValueError('Incomplete passages around the hit')
+    return {'passage':root['id']['id'],'source_id':root['body']['source_id'],'passages':passages}
+def check(ref):
+    """A list's pieces held to the endpoint's lint rules, and those with the same title and date found. Both operations
+    read a bounded selection whole, so the list goes in parts: each lint call few enough to return every finding, and
+    every two halves of what a duplicates call compares together, so that any two pieces meet in some call."""
+    listed=follow(ref);entries=listed.get('body',{}).get('entries')
+    if not isinstance(entries,list) or not all(isinstance(e,dict) and isinstance(e.get('source'),dict) for e in entries):raise ValueError('Check requires a list of pieces: a collection or a topic, by the reference the endpoint gave')
+    ids=[e['source']['id'] for e in entries];entry=dict(zip(ids,entries))
+    read,findings_most=bounds('lint','maxResources','maxLimit');compared,=bounds('duplicates','maxResources')
+    per=min(read,findings_most);parts=[ids[i:i+per] for i in range(0,len(ids),per)]
+    half=max(1,compared//2);halves=[ids[i:i+half] for i in range(0,len(ids),half)]
+    together=[halves[a]+halves[b] for a in range(len(halves)) for b in range(a+1,len(halves))] or halves
+    if len(parts)+len(together)>CHECKS:raise ValueError(f'Too long to check whole: {len(ids)} pieces need {len(parts)+len(together)} calls, and one check makes at most {CHECKS}. Check its parts: one year, one work or one topic.')
+    brief=lambda i:{key:entry[i].get(key) for key in ('source_id','title','published','url')}
+    findings=[{**brief(f['resource']['id']),'findings':f['findings']} for part in parts for f in call('lint',{'where':among(part),'limit':per})]
+    group={}
+    for selection in together:
+        for found in call('duplicates',{'type':'chris-bot/source','fields':[['body','title'],['body','published']],'where':among(selection)}):
+            members=set().union(*[group.get(m['id'],{m['id']}) for m in found['members']])
+            for m in members:group[m]=members
+    groups=[]
+    for i in ids:
+        if i in group and group[i] not in groups:groups.append(group[i])
+    return {'list':listed['id']['id'],'title':named(listed),'pieces':len(ids),'calls':len(parts)+len(together),
+            'checked':'each piece\'s source against the endpoint\'s lint rules; pieces of this list with the same title and date. Their passages and whole texts are not linted here.',
+            'findings':findings,'duplicates':[[brief(i) for i in ids if i in members] for members in groups]}
 def review_draft(draft):
     flags=[]
     for sentence in re.split(r'(?<=[.!?])\s+',draft):
@@ -239,6 +372,9 @@ def main():
     c=subs.add_parser('context');c.add_argument('reference');c.add_argument('--unverified',action='store_true')
     t=subs.add_parser('text',help='Read one whole piece in a single request');t.add_argument('reference');t.add_argument('--unverified',action='store_true')
     g=subs.add_parser('get');g.add_argument('path',nargs='?',default='/')
+    r=subs.add_parser('related',help='The pieces most like one piece, among those a search for it finds and those listed with it');r.add_argument('reference');r.add_argument('--limit',type=int,help='Show at most this many (5 unless said)');r.add_argument('--unverified',action='store_true')
+    n=subs.add_parser('around',help='The passages before and after a search hit, in its piece');n.add_argument('reference');n.add_argument('--depth',type=int,default=1,help='How many passages each way (1 unless said)');n.add_argument('--unverified',action='store_true')
+    k=subs.add_parser('check',help='Hold the pieces of one list (a collection or a topic) to the endpoint\'s lint rules and find those with the same title and date');k.add_argument('reference')
     v=subs.add_parser('verify',help='Check a draft supplied on stdin for demonstrated grounding failures and an optional length bound')
     v.add_argument('--max-words',type=int,help='Flag a draft that exceeds the requested conversational word budget')
     a=p.parse_args()
@@ -248,7 +384,7 @@ def main():
             if a.max_words<1:p.error('--max-words must be positive')
             if words>a.max_words:flags.append('over-word-budget')
         print(json.dumps({'words':words,'max_words':a.max_words,'requires_revision':flags,'scope':'Deterministic length and narrow wording checks; not factual or voice certification.','action':'Shorten an over-budget reply to the current turn. Keep historical views dated and state unknown facts without claims about never publishing them.' if flags else 'Check each claim, speaker and date against the retrieved passages.'}));return
-    result=search(a) if a.command=='search' else context(a.reference,a.unverified) if a.command=='context' else text(a.reference,a.unverified) if a.command=='text' else request(a.path)
+    result=search(a) if a.command=='search' else context(a.reference,a.unverified) if a.command=='context' else text(a.reference,a.unverified) if a.command=='text' else related(a.reference,a.limit,a.unverified) if a.command=='related' else around(a.reference,a.depth,a.unverified) if a.command=='around' else check(a.reference) if a.command=='check' else request(a.path)
     print(json.dumps(result,ensure_ascii=False))
 if __name__=='__main__':
     try:main()

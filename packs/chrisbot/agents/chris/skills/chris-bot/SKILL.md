@@ -103,9 +103,16 @@ listed, with its link, and quote nothing from it. When it matters what was said 
 recently, `search --recent` asks the endpoint for everything the words match,
 newest first. Read beyond
 a matching excerpt when surrounding explanation, another speaker or a later
-qualification could change the answer. Follow up on relevant concepts by
+qualification could change the answer: `around` reads the passages either side
+of a hit without reading the whole piece. Follow up on relevant concepts by
 searching other works and reading their linked context. The provider's Links
 represent containment and passage order, not inferred topic relationships.
+For what else to read beside one piece, `related` names the pieces most like
+it among those a search for its title and summary finds and those of its
+topics, scored by the endpoint; it is a short list of neighbours, and search
+is still how you find everything on a subject. When
+asked whether a year, a book or a topic of the published record is sound,
+`check` holds its pieces to the endpoint's rules and finds any listed twice.
 When a search fails as “Too broad, not a miss,” its words were too common to
 rank. Search again with a more specific term (a name, a technology, a
 distinctive word of the question); never treat it as finding nothing.

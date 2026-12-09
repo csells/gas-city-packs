@@ -3,13 +3,13 @@
     python3 -m unittest discover -s tests -v
 
 These are the hermetic tests of the skill's client in csells/sb8
-(chris-bot/tests/skill-client.test.py: ClientTests, SearchModeTests and
-FailureTests), held to the copy of bdp.py in this pack. Each gives the client a
+(chris-bot/tests/skill-client.test.py: ClientTests, SearchModeTests,
+StdlibTests and FailureTests), held to the copy of bdp.py in this pack. Each gives the client a
 local endpoint whose answers the test chooses; none needs the network or the
 corpus. The tests that run the client against the real service over the real
 corpus stay in sb8.
 """
-import http.server,importlib.util,io,json,os,shutil,socket,subprocess,sys,tempfile,threading,unittest,urllib.error
+import http.server,importlib.util,io,json,os,shutil,socket,subprocess,sys,tempfile,threading,unittest,urllib.error,urllib.parse
 from unittest.mock import patch
 from pathlib import Path
 skill=Path(__file__).resolve().parents[1]/'packs/chrisbot/agents/chris/skills/chris-bot'
@@ -39,8 +39,10 @@ class Endpoint:
     route=routes.get(self.path)
     status,headers,payload=route(outer.asked[-1]) if callable(route) else route if route else (404,{},{'code':'resource-not-found','retry':'never'})
     raw=payload if isinstance(payload,bytes) else json.dumps(payload).encode()
-    self.send_response(status);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(raw)))
-    for k,v in headers.items():self.send_header(k,v)
+    # 'Cut-Short': the connection ends before the whole body the length promised has been sent.
+    self.send_response(status);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(raw)+(64 if 'Cut-Short' in headers else 0)))
+    for k,v in headers.items():
+     if k!='Cut-Short':self.send_header(k,v)
     self.end_headers();self.wfile.write(raw)
    def do_GET(self):self.answer('GET')
    def do_POST(self):self.answer('POST')
@@ -56,7 +58,7 @@ NEWEST=[{'field':['body','published'],'order':'desc'}]
 def offer(*modes,maxLimit=500,modeLimits=None,more=('metadata','more')):
  """What an endpoint's capabilities say of search, as the real one says it."""
  return {'modes':list(modes),'maxLimit':maxLimit,'modeLimits':{'semantic':50} if modeLimits is None else modeLimits,'sort':{'orders':[NEWEST],'modes':['lexical']},**({'more':list(more)} if more else {})}
-def capabilities(*modes,**kw):return (200,{},{'id':{'id':OFFER[1:]},'type':'core/operation','metadata':{'capabilities':offer(*modes,**kw)}})
+def capabilities(*modes,**kw):return (200,{},{'id':{'id':OFFER[1:]},'type':'operation','metadata':{'capabilities':offer(*modes,**kw)}})
 def success(value,more=None):
  """A search reply. `more` is said in the reply's metadata, and in the header, as the real endpoint says it."""
  return (200,{} if more is None else {'Chris-Bot-More-Results':more},{'outcome':{'kind':'success','value':value},**({} if more is None else {'metadata':{'more':more=='true'}})})
@@ -73,16 +75,16 @@ def passage(ident,source,published='2020-01-01',kind='blog'):
  return {'id':{'id':'passages/'+ident},'type':'chris-bot/passage','body':{'source_id':source,'kind':kind,'published':published,'ordinal':0,'text':ident}}
 def hit(ident,source,score,**kw):return {'resource':passage(ident,source,**kw),'score':score,'snippet':'…'+ident+'…'}
 def argument(asked,name):return next((a['value'] for a in asked['body']['arguments'] if a['name']==name),None)
-SEARCH,QUERY,CAPS='/stdlib/search/-/call','/stdlib/query/-/call','/sys/capabilities'
-# Where stdlib/search's capability metadata is discovered: the endpoint's discovery extension (/sys/operations), which
-# it keeps until RC4 defines discovery (Core 0.2.3 RC3.1 dropped the root).
-OFFER='/sys/operations/stdlib/search'
+SEARCH,QUERY,CAPS='/sys/packages/stdlib/search/-/call','/sys/packages/stdlib/query/-/call','/sys/capabilities'
+# Where stdlib/search's capability metadata is discovered: the operation's declaration, at the address
+# Core gives a package member (/sys/packages/<binding>/<memberName>).
+OFFER='/sys/packages/stdlib/search'
 
 class ClientTests(unittest.TestCase):
  def test_safe_call_uses_the_core_023_action_fence(self):
   with patch.object(client,'exchange',return_value=({'outcome':{'kind':'success','value':7}},{})) as exchange:
    self.assertEqual(client.call('count',{}),7)
-   self.assertEqual(exchange.call_args.args[0],'/stdlib/count/-/call')
+   self.assertEqual(exchange.call_args.args[0],'/sys/packages/stdlib/count/-/call')
  def test_selection_keeps_the_endpoints_order_and_two_passages_a_source(self):
   hits=[hit('a%d'%i,'release-post',30-i) for i in range(9)]+[hit('t1','tweet-1',20,kind='tweet'),hit('launch','launch-post',19)]
   chosen=client.choose(hits,12,2)
@@ -177,6 +179,193 @@ def source(n):return (200,{},{'id':{'id':'opaque/eA'},'type':'chris-bot/source',
 def page(asked,items,cursor=None):return success({'items':items,'head':cursor is None,**({'cursor':cursor} if cursor else {})})
 def part(n):return {**passage('p%d'%n,'x'),'body':{'source_id':'x','ordinal':n}}
 
+def declared(name,**caps):
+ """A stdlib operation's declaration, with the bounds its capabilities state."""
+ return (200,{},{'id':{'id':'sys/packages/stdlib/'+name},'type':'operation','metadata':{'capabilities':caps}})
+def listing(ident,slug,*keys,kind='chris-bot/tag'):
+ """A list of pieces as the endpoint keeps one: a topic's or a collection's, each entry naming its source by reference."""
+ return {'id':{'id':ident},'type':kind,'body':{'slug':slug,'name':slug.upper(),'title':slug.upper(),'entries':[{'source':{'id':'sources/'+k},'source_id':'blog:'+k,'title':'Title of '+k,'published':'2004-01-0%d'%(i%9+1),'url':'https://example.org/'+k} for i,k in enumerate(keys)]}}
+def piece(key,*topics,collection=None):
+ return (200,{},{'id':{'id':'sources/'+key},'type':'chris-bot/source','body':{'source_id':'blog:'+key,'title':'Title of '+key,'summary':'What '+key+' says','published':'2004-01-05','url':'https://example.org/'+key,'topics':[{'slug':t,'name':t.upper()} for t in topics],**({'collection':{'collection':{'id':collection}}} if collection else {})}})
+def topics_route(*slugs):
+ """The one list request that finds topics' lists by their slugs."""
+ where=[{'kind':'is-type','type':{'type':'chris-bot/tag'},'match':'exact'},{'kind':'compare','field':['body','slug'],'op':'in','value':list(slugs)}]
+ return '/-/list?'+urllib.parse.urlencode({'where':json.dumps(where),'limit':str(len(slugs))})
+def ids_asked(asked):return argument(asked,'where')['condition']['value']
+def found(ident,key,score=1.0):
+ """A search hit as the real endpoint gives one: a passage that names its source by reference."""
+ h=hit(ident,'blog:'+key,score);h['resource']['body']['source']={'id':'sources/'+key};return h
+def searched(*hits):
+ """The two routes of a search: what the endpoint says of it, and what it finds."""
+ return {OFFER:capabilities('lexical','hybrid'),SEARCH:searching(offer('lexical','hybrid'),success(list(hits),'false'))}
+def call_path(name):return '/sys/packages/stdlib/'+name+'/-/call'
+def decl_path(name):return '/sys/packages/stdlib/'+name
+
+class StdlibTests(unittest.TestCase):
+ """The standard library's other operations, as the skill uses them: similar for the pieces like one piece, graph for
+ the passages around a hit, lint and duplicates to check a list of pieces. Each call is sized to what the operation's
+ declaration says one call reads and returns."""
+ def failed(self,run,*said):
+  self.assertEqual((run.code,run.text),(1,''),run.err);self.assertNotIn('Traceback',run.err)
+  for words in said:self.assertIn(words,run.err)
+ def similar(self,scores):
+  """An endpoint's similar: the best pairs of the whole selection, at most `limit` of them."""
+  def route(asked):
+   ids=ids_asked(asked);pairs=[{'a':{'id':a},'b':{'id':b},'score':scores.get(b[8:],0.0) if a=='sources/me' else scores.get(a[8:],0.0) if b=='sources/me' else 0.9} for i,a in enumerate(ids) for b in ids[i+1:]]
+   return success(sorted(pairs,key=lambda q:-q['score'])[:argument(asked,'limit')])
+  return route
+ def test_related_compares_first_the_pieces_a_search_for_the_piece_s_title_and_summary_finds(self):
+  # The piece is in a topic with eight others. A search for its title and summary finds p7 (twice), a piece listed
+  # nowhere with it, the piece itself and p8.
+  a=listing('tags/a','a','p1','p2','p3','me','p4','p5','p6','p7','p8')
+  def sources(asked):return page(asked,[piece(i[8:])[2] for i in ids_asked(asked)])
+  with Endpoint({'/sources/me':piece('me','a'),topics_route('a'):(200,{},{'items':[a],'head':True}),**searched(found('h1','p7'),found('h2','x1'),found('h3','p7'),found('h4','me'),found('h5','p8')),QUERY:sources,
+                 decl_path('similar'):declared('similar',similarityModes=['lexical'],maxResources=250,maxLimit=3),call_path('similar'):self.similar({'x1':0.9,'p7':0.5,'p3':0.2})}) as e:
+   run=Run(e.origin,'related','sources/me')
+   self.assertEqual(run.code,0,run.err)
+   asked=e.calls(SEARCH)
+   self.assertEqual(len(asked),1)
+   self.assertEqual({k:argument(asked[0],k) for k in ('text','mode','limit')},{'text':'Title of me What me says','mode':'hybrid','limit':100})
+   self.assertEqual(argument(asked[0],'where'),{'kind':'all','of':[client.compare('attribution.confidence','ne','unverified')]})
+   # What the search found goes first, in its order; then the nearest in the list's own order, up to what three calls hold.
+   self.assertEqual([ids_asked(c) for c in e.calls(call_path('similar'))],[['sources/me','sources/p7','sources/x1'],['sources/me','sources/p8','sources/p3'],['sources/me','sources/p4','sources/p2']])
+   self.assertEqual([ids_asked(c) for c in e.calls(QUERY)],[['sources/x1']],'the one piece no list gave is read')
+   self.assertEqual([(i['source_id'],i['title'],i['source'],i['match']) for i in run.out['items']],
+                    [('blog:x1','Title of x1',{'id':'sources/x1'},{'score':0.9,'shared':[]}),('blog:p7','Title of p7',{'id':'sources/p7'},{'score':0.5,'shared':['A']}),('blog:p3','Title of p3',{'id':'sources/p3'},{'score':0.2,'shared':['A']})])
+   self.assertEqual((run.out['lists'],run.out['found'],run.out['candidates'],run.out['compared']),(['A'],3,9,6))
+   self.assertIn('search',run.out['selection'])
+   self.assertEqual([a['path'] for a in e.asked if a['method']=='GET'],['/sources/me',topics_route('a'),OFFER,decl_path('similar')])
+   # An unverified transcript is searched for only when asked.
+   Run(e.origin,'related','sources/me','--unverified')
+   self.assertIsNone(argument(e.calls(SEARCH)[1],'where'))
+ def test_related_keeps_a_call_for_the_pieces_listed_with_it_however_many_the_search_finds(self):
+  # Six found, in a topic of four others: the search's best fill two of the three calls, the list's nearest the third,
+  # and what is left of the search only the room the list leaves.
+  a=listing('tags/a','a','p1','p2','me','p3','p4')
+  def sources(asked):return page(asked,[piece(i[8:])[2] for i in ids_asked(asked)])
+  with Endpoint({'/sources/me':piece('me','a'),topics_route('a'):(200,{},{'items':[a],'head':True}),**searched(*[found('h%d'%i,'x%d'%i) for i in range(1,7)]),QUERY:sources,
+                 decl_path('similar'):declared('similar',maxResources=250,maxLimit=3),call_path('similar'):self.similar({'p2':0.7,'x1':0.3})}) as e:
+   run=Run(e.origin,'related','sources/me')
+   self.assertEqual(run.code,0,run.err)
+   self.assertEqual([ids_asked(c) for c in e.calls(call_path('similar'))],[['sources/me','sources/x1','sources/x2'],['sources/me','sources/x3','sources/x4'],['sources/me','sources/p2','sources/p3']])
+   self.assertEqual(([i['source_id'] for i in run.out['items']],run.out['found'],run.out['candidates'],run.out['compared']),(['blog:p2','blog:x1'],6,10,6))
+ def test_related_of_a_piece_in_no_list_goes_by_the_search_alone(self):
+  def sources(asked):return page(asked,[piece(i[8:])[2] for i in ids_asked(asked)])
+  routes={'/sources/me':piece('me'),QUERY:sources,decl_path('similar'):declared('similar',maxResources=250,maxLimit=100),call_path('similar'):self.similar({'x1':0.4})}
+  with Endpoint({**routes,**searched(found('h1','x1'))}) as e:
+   run=Run(e.origin,'related','sources/me')
+   self.assertEqual(run.code,0,run.err)
+   self.assertEqual(([i['source_id'] for i in run.out['items']],run.out['lists']),(['blog:x1'],[]))
+  with Endpoint({**routes,**searched()}) as e:
+   self.failed(Run(e.origin,'related','sources/me'),'no pieces to compare')
+   self.assertEqual(e.calls(call_path('similar')),[])
+ def test_related_goes_by_the_lists_and_says_so_where_the_endpoint_will_not_rank_the_piece_s_words(self):
+  a=listing('tags/a','a','p1','me','p2')
+  refused=(400,{},{'status':400,'code':'limit-exceeded','limit':'search-work','retry':'never','detail':'These words are too common to rank'})
+  with Endpoint({'/sources/me':piece('me','a'),topics_route('a'):(200,{},{'items':[a],'head':True}),OFFER:capabilities('lexical','hybrid'),SEARCH:refused,
+                 decl_path('similar'):declared('similar',maxResources=250,maxLimit=100),call_path('similar'):self.similar({'p1':0.3,'p2':0.5})}) as e:
+   run=Run(e.origin,'related','sources/me')
+   self.assertEqual(run.code,0,run.err)
+   self.assertEqual(([i['source_id'] for i in run.out['items']],run.out['found']),(['blog:p2','blog:p1'],0))
+   self.assertIn('too common to rank',run.out['note'])
+  # Any other failure of the search is the command's failure.
+  with Endpoint({'/sources/me':piece('me','a'),topics_route('a'):(200,{},{'items':[a],'head':True}),OFFER:capabilities('lexical','hybrid'),SEARCH:problem(500,'internal'),
+                 decl_path('similar'):declared('similar',maxResources=250,maxLimit=100),call_path('similar'):self.similar({'p1':0.3})}) as e:
+   self.failed(Run(e.origin,'related','sources/me'),'500')
+ def test_related_fills_what_the_search_did_not_find_with_the_nearest_pieces_of_a_piece_s_topics(self):
+  # In topic a the piece has eight neighbours; p3 is also in topic b, with p9.
+  a=listing('tags/a','a','p1','p2','p3','me','p4','p5','p6','p7','p8');b=listing('tags/b','b','p3','me','p9')
+  scores={'p3':0.2,'p4':0.6,'p9':0.4,'p2':0.1,'p5':0.6,'p1':0.0}
+  with Endpoint({'/sources/me':piece('me','a','b'),topics_route('a','b'):(200,{},{'items':[a,b],'head':True}),**searched(),
+                 decl_path('similar'):declared('similar',similarityModes=['lexical'],maxResources=250,maxLimit=3),call_path('similar'):self.similar(scores)}) as e:
+   run=Run(e.origin,'related','sources/me','--limit','4')
+   self.assertEqual(run.code,0,run.err)
+   calls=e.calls(call_path('similar'))
+   # Three pairs fit in one answer, so the piece goes with two others at a time: every pair of a call is returned, and
+   # none of the piece's is crowded out. The pieces sharing most topics go first, then the nearest in a list's order.
+   self.assertEqual([ids_asked(c) for c in calls],[['sources/me','sources/p3','sources/p4'],['sources/me','sources/p9','sources/p2'],['sources/me','sources/p5','sources/p1']])
+   for c in calls:
+    self.assertEqual({k:argument(c,k) for k in ('type','fields','threshold','limit')},{'type':'chris-bot/source','fields':[['body','title'],['body','summary'],['body','tags']],'threshold':0,'limit':3})
+   # Ranked by the endpoint's score; equal scores keep the nearer piece first; a piece that shares no word is left out.
+   self.assertEqual([i['source_id'] for i in run.out['items']],['blog:p4','blog:p5','blog:p9','blog:p3'])
+   self.assertEqual([i['match'] for i in run.out['items']][:3],[{'score':0.6,'shared':['A']},{'score':0.6,'shared':['A']},{'score':0.4,'shared':['B']}])
+   self.assertEqual(run.out['items'][3]['match'],{'score':0.2,'shared':['A','B']})
+   self.assertEqual((run.out['source']['source_id'],run.out['lists'],run.out['candidates'],run.out['compared']),('blog:me',['A','B'],9,6))
+   self.assertEqual([a['path'] for a in e.asked if a['method']=='GET'],['/sources/me',topics_route('a','b'),OFFER,decl_path('similar')])
+   self.assertEqual((run.out['found'],e.calls(QUERY)),(0,[]))
+ def test_related_of_a_piece_with_no_topic_goes_by_its_collection(self):
+  c=listing('collections/blog/2004','2004','p1','me','p2',kind='chris-bot/collection')
+  with Endpoint({'/sources/me':piece('me',collection='collections/blog/2004'),'/collections/blog/2004':(200,{},c),**searched(),
+                 decl_path('similar'):declared('similar',maxResources=250,maxLimit=100),call_path('similar'):self.similar({'p1':0.3,'p2':0.5})}) as e:
+   run=Run(e.origin,'related','sources/me')
+   self.assertEqual(run.code,0,run.err)
+   self.assertEqual([ids_asked(c) for c in e.calls(call_path('similar'))],[['sources/me','sources/p1','sources/p2']])
+   self.assertEqual([i['source_id'] for i in run.out['items']],['blog:p2','blog:p1']);self.assertEqual(run.out['lists'],['2004'])
+ def test_related_is_refused_where_the_endpoint_does_not_say_how_many_pairs_a_call_returns(self):
+  a=listing('tags/a','a','p1','me')
+  with Endpoint({'/sources/me':piece('me','a'),topics_route('a'):(200,{},{'items':[a],'head':True}),**searched(),decl_path('similar'):declared('similar',maxResources=250),call_path('similar'):self.similar({})}) as e:
+   self.failed(Run(e.origin,'related','sources/me'),'maxLimit','stdlib/similar')
+   self.assertEqual(e.calls(call_path('similar')),[])
+ def test_related_reports_a_topic_list_the_endpoint_did_not_return(self):
+  with Endpoint({'/sources/me':piece('me','a','b'),topics_route('a','b'):(200,{},{'items':[listing('tags/a','a','p1','me')],'head':True})}) as e:
+   self.failed(Run(e.origin,'related','sources/me'),'Incomplete topic lists')
+ def test_around_is_the_passages_before_and_after_a_hit_in_one_graph_call(self):
+  def at(n):return {'id':{'id':'passages/p%d'%n},'type':'chris-bot/passage','body':{'source_id':'blog:one','ordinal':n,'text':'passage %d'%n}}
+  graph=success({'nodes':[{'resource':at(5),'depth':0},{'resource':at(6),'depth':1},{'resource':at(4),'depth':1}],'edges':[]})
+  with Endpoint({'/passages/p5':(200,{},at(5)),call_path('graph'):graph}) as e:
+   run=Run(e.origin,'around','passages/p5')
+   self.assertEqual(run.code,0,run.err)
+   asked=e.calls(call_path('graph'))[0]
+   self.assertEqual({k:argument(asked,k) for k in ('roots','edgeTypes','direction','depth','select')},{'roots':[{'id':'passages/p5'}],'edgeTypes':['chris-bot/next-passage'],'direction':'both','depth':1,'select':{'omit':[]}})
+   self.assertEqual([r['body']['ordinal'] for r in run.out['passages']],[4,5,6]);self.assertEqual((run.out['passage'],run.out['source_id']),('passages/p5','blog:one'))
+   self.assertEqual(len(e.asked),2)
+  with Endpoint({'/passages/p5':(200,{},at(5)),call_path('graph'):success({'nodes':[{'resource':at(5),'depth':0},{'resource':at(7),'depth':1}],'edges':[]})}) as e:
+   self.failed(Run(e.origin,'around','passages/p5'),'Incomplete')
+  with Endpoint({'/sources/me':piece('me')}) as e:
+   self.failed(Run(e.origin,'around','sources/me'),'a passage')
+ def checking(self,dups=(),findings=()):
+  def lint(asked):return success([{'resource':{'id':i},'findings':['A source has a title']} for i in ids_asked(asked) if i[8:] in findings])
+  def duplicates(asked):
+   members=[i for i in ids_asked(asked) if i[8:] in dups]
+   return success([{'members':[{'id':i} for i in members]}] if len(members)>1 else [])
+  return lint,duplicates
+ def test_check_lints_a_list_s_pieces_and_compares_every_two_of_them_within_what_a_call_reads(self):
+  lint,duplicates=self.checking(dups=('s1','s4','s5'),findings=('s2',))
+  c=listing('collections/blog/2004','2004','s1','s2','s3','s4','s5',kind='chris-bot/collection')
+  with Endpoint({'/collections/blog/2004':(200,{},c),decl_path('lint'):declared('lint',maxResources=2,maxLimit=3),decl_path('duplicates'):declared('duplicates',maxResources=4),
+                 call_path('lint'):lint,call_path('duplicates'):duplicates}) as e:
+   run=Run(e.origin,'check','collections/blog/2004')
+   self.assertEqual(run.code,0,run.err)
+   # A lint call reads two here, and so can return every finding of what it read.
+   self.assertEqual([ids_asked(a) for a in e.calls(call_path('lint'))],[['sources/s1','sources/s2'],['sources/s3','sources/s4'],['sources/s5']])
+   self.assertEqual([argument(a,'limit') for a in e.calls(call_path('lint'))],[2,2,2])
+   # A duplicates call compares four: the list in halves of that, and every two halves together, so that any two
+   # pieces are compared in some call.
+   half=[['sources/s1','sources/s2'],['sources/s3','sources/s4'],['sources/s5']]
+   self.assertEqual([ids_asked(a) for a in e.calls(call_path('duplicates'))],[half[0]+half[1],half[0]+half[2],half[1]+half[2]])
+   self.assertEqual({k:argument(e.calls(call_path('duplicates'))[0],k) for k in ('type','fields')},{'type':'chris-bot/source','fields':[['body','title'],['body','published']]})
+   self.assertEqual((run.out['list'],run.out['pieces'],run.out['calls']),('collections/blog/2004',5,6))
+   self.assertEqual(run.out['findings'],[{'source_id':'blog:s2','title':'Title of s2','published':'2004-01-02','url':'https://example.org/s2','findings':['A source has a title']}])
+   # One group, though three calls each saw two of its three.
+   self.assertEqual([[m['source_id'] for m in g] for g in run.out['duplicates']],[['blog:s1','blog:s4','blog:s5']])
+ def test_check_of_a_short_list_is_one_call_of_each(self):
+  lint,duplicates=self.checking()
+  with Endpoint({'/tags/a':(200,{},listing('tags/a','a','s1','s2','s3')),decl_path('lint'):declared('lint',maxResources=250,maxLimit=100),decl_path('duplicates'):declared('duplicates',maxResources=250),
+                 call_path('lint'):lint,call_path('duplicates'):duplicates}) as e:
+   run=Run(e.origin,'check','tags/a')
+   self.assertEqual(run.code,0,run.err)
+   self.assertEqual((len(e.calls(call_path('lint'))),len(e.calls(call_path('duplicates'))),run.out['findings'],run.out['duplicates'],run.out['calls']),(1,1,[],[],2))
+ def test_check_refuses_a_list_too_long_to_check_whole_and_checks_none_of_it(self):
+  lint,duplicates=self.checking()
+  c=listing('collections/tweet/2010','2010',*['s%d'%i for i in range(60)],kind='chris-bot/collection')
+  with Endpoint({'/collections/tweet/2010':(200,{},c),decl_path('lint'):declared('lint',maxResources=2,maxLimit=100),decl_path('duplicates'):declared('duplicates',maxResources=4),
+                 call_path('lint'):lint,call_path('duplicates'):duplicates}) as e:
+   self.failed(Run(e.origin,'check','collections/tweet/2010'),'Too long to check whole','60 pieces')
+   self.assertEqual(e.calls(call_path('lint'))+e.calls(call_path('duplicates')),[])
+ def test_check_needs_a_list_of_pieces(self):
+  with Endpoint({'/sources/me':piece('me')}) as e:
+   self.failed(Run(e.origin,'check','sources/me'),'a list of pieces')
+
 class FailureTests(unittest.TestCase):
  """A failure is reported as what it is: a non-zero exit, the reason on stderr and no result on stdout."""
  def failed(self,run,*said):
@@ -195,6 +384,14 @@ class FailureTests(unittest.TestCase):
   with Endpoint({OFFER:capabilities('lexical'),SEARCH:lambda asked:answers.pop(0)}) as e:
    run=Run(e.origin,'search','go_router','--mode','lexical')
    self.assertEqual((run.code,run.out['shown'],len(e.calls(SEARCH))),(0,1,2),run.err)
+ def test_an_answer_cut_short_is_asked_for_again(self):
+  whole=success([hit('a','one',2.5)],'false');cut=(200,{**whole[1],'Cut-Short':'1'},whole[2]);answers=[cut,whole]
+  with Endpoint({OFFER:capabilities('lexical'),SEARCH:lambda asked:answers.pop(0)}) as e:
+   run=Run(e.origin,'search','go_router','--mode','lexical')
+   self.assertEqual((run.code,run.out['shown'],len(e.calls(SEARCH))),(0,1,2),run.err)
+  with Endpoint({OFFER:capabilities('lexical'),SEARCH:cut}) as e:
+   self.failed(Run(e.origin,'search','go_router','--mode','lexical'),'incomplete','three times')
+   self.assertEqual(len(e.calls(SEARCH)),3)
  def test_too_many_requests_says_how_long_to_wait(self):
   with Endpoint({OFFER:capabilities('lexical'),SEARCH:problem(429,'rate-limited','after-delay','Too many requests',{'Retry-After':'7'})}) as e:
    self.failed(Run(e.origin,'search','go_router','--mode','lexical'),'BDP HTTP 429','Retry-After: 7','rate-limited')

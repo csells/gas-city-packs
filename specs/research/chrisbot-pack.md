@@ -184,10 +184,11 @@ name the endpoint's old host, and that host is dropped at the endpoint's
 promotion with no forward; so the version is a major one. 2.0.0 stays the
 release at the old host (above, "2.0.0"). 3.0.0 carries the rename and the
 read-only skill, both above: the skill as it is in csells/sb8 commit
-`9f5a4e8d7` (the hashes in [skill-provenance.json](skill-provenance.json),
-which names the release), for the endpoint as it is promoted: the `chris-bot`
-package 5.0.0 over BDP Core 0.2.3 on upstream's draft reflection spec
-(gastownhall/bdp#653, protocol revision `core-0.2.3-r653-2`). That endpoint
+`b6a60ab34` since 2026-12-09 (the hashes in
+[skill-provenance.json](skill-provenance.json), which names the release), for
+the endpoint as it is promoted: the `chris-bot` package 5.1.0 over BDP Core
+0.2.3 on upstream `main`, where the reflection spec (gastownhall/bdp#653) is
+merged (protocol revision `core-0.2.3-main-3`). That endpoint
 refuses an `isType` that is a bare string (400), so the skill sends every
 `isType` as a TypeRef (`{"type": "chris-bot/source"}`), and its reference
 describes the types as `BeadType` and `RelationshipType` declarations and every
@@ -195,7 +196,25 @@ id with a revision; `tests/test_typeref.py` holds the scripts to TypeRefs (it
 fails on the skill of `a00bf7da0`). It is published only with the endpoint's
 promotion.
 
-Carried again on 2026-12-07 from sb8 `9f5a4e8d7`, where the endpoint's
+Carried again on 2026-12-09 from sb8 `b6a60ab34` (the hashes in
+[skill-provenance.json](skill-provenance.json) are that commit's), for the
+endpoint on upstream `main` with reflection merged and the rc5 rulings
+(protocol revision `core-0.2.3-main-3`). Three files changed: `SKILL.md`,
+`references/bdp.md` and `scripts/bdp.py`. The client reads and calls each
+stdlib operation at `/sys/packages/stdlib/<name>`; it has three commands more,
+`around` (the passages either side of a hit), `related` (the pieces most like
+one, among those a search for it finds and those listed with it) and `check`
+(a year, book or topic held to the endpoint's rules); an answer cut short is
+asked for again and then reported; and `--until` sends a lower bound with it,
+since an upper bound alone now selects undated passages too.
+`tests/test_client.py` is sb8's hermetic client tests again, with StdlibTests
+beside the three classes it had. The pack's 55 tests pass (Python 3.14), sb8's
+read-only guard over the pack passes its six tests, and against the staged
+endpoint the pack's copy of the skill reads what the staged website shows,
+11 of 11 (sb8 `scripts/staging/skill-views.mjs`). The Gas City checks were
+not run again.
+
+Carried before that on 2026-12-07 from sb8 `9f5a4e8d7`, where the endpoint's
 `stdlib/reflect` began answering each member as its bare PackageMember body:
 one sentence of `references/bdp.md` says so, and the other six files are the
 same bytes as before. The skill calls no reflect, so its scripts did not
