@@ -28,8 +28,18 @@ same order:
 | The pages | `pages` |
 | Everything | `bdp.py` (the [client workflow](bdp.md)): `get /archive`, `search`, `text` |
 
-`read` gives the source the website renders: the fields (`title`, `date`,
-`url`, `tags`, `disqus`, …) and `body`, the Markdown or HTML as written.
+`read` gives what the website renders: the fields (`title`, `date`,
+`url`, `tags`, `disqus`, …) and `body`, the Markdown or HTML as written
+(`format` says which). A post or a page here is the same resource `bdp.py`
+calls a piece: `bdp.py text` reads it by its key, and search finds its
+passages.
+
+The order is the endpoint's, not the client's. `home`, `topic` and `feed` ask
+the corpus's `posts` operation (declared at `/sys/packages/corpus/posts`) for
+one page of the site's order, with the total, and read those posts in one
+query; the operation reads and changes nothing. `pages` is a query for every
+page, and `on-this-day` a query for the posts published on that day of each
+year the archive lists. No view reads the whole site to show a part of it.
 
 ## History
 

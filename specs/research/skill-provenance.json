@@ -1,15 +1,15 @@
 {
   "source": "csells/sb8",
-  "commit": "b6a60ab34",
+  "commit": "7a9650cfa",
   "path": "chris-bot/skill/chris-bot",
   "pack": "csells/chrisbot 3.0.0",
   "files": {
-    "SKILL.md": "2d4948889db392097f4fe7545229a5e7be09a162653053607bf5b05bdd4db876",
-    "references/bdp.md": "73d675d62141f3a95c951de2c2fe10b2147605c673357a6f187154d2ab5e7ce6",
-    "references/career.md": "92c922f7c6827f50703cf69e64ea0e45877796d6b410035086704374ab05d3dc",
+    "SKILL.md": "dc92734eb7805d7353aabc5c876453ed8514fe099a7565f4ea300a159035d444",
+    "references/bdp.md": "736c0c465acbac175c8058e218f5b8a74085665ca4bf74f531250ae418d532b5",
+    "references/career.md": "58294a016b256b8fcd1838bfc8151d03f78e8856d422f16e504f679f1785ec82",
     "references/conversation.md": "d60c97d2cf7452d97a906c8943739d4ea21d9a8b8e2b45d0c64ece59d07c32eb",
-    "references/site.md": "1213d150841246fa8309698b79fe2ea50a104df3716d67e2b1e8aea357119368",
-    "scripts/bdp.py": "d9a1f090640dfcfc30524ecc74cad3ffbfe597d1e97eee659e91b903fef7b812",
-    "scripts/website.py": "a424c70b9eb635f23f0b9060a67503cdd3977a2c68e5adcbf5d33f4ed19999b5"
+    "references/site.md": "50f222573a244a0d5ce4536f4c2653a758f090b3b9c8ffc68ccd3cb3e10d8690",
+    "scripts/bdp.py": "4ca14f22977a41ba230643ccf39bbea8f4e0a450f74dc93b42acb2a2639de190",
+    "scripts/website.py": "01d637119c82af8e91a02158a2ceea587946fcccdb7ae30068b72a3004f28d58"
   }
 }

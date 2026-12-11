@@ -5,8 +5,9 @@
 The skill and the pack are published and only read (csells/sb8 plan 0024, Chris, 2026-12-05): writing the site is
 Chris's alone, with his own tool, which is not part of this pack. ReadOnlyTests hold every file of the pack to the
 same forbidden patterns as sb8's chris-bot/tests/skill-read-only.test.mjs. ReadTests run the client against an
-endpoint that records what it was sent: reads are anonymous GETs, and the BDP client refuses a body for anything
-but a stdlib call. The tests that run the client against the real endpoint stay in sb8.
+endpoint that records what it was sent: reads are anonymous, each a GET or the call of an operation that reads (the
+standard library's, or the corpus's own `posts`, called only when its declaration says it is safe), and the BDP
+client refuses a body for anything else. The tests that run the client against the real endpoint stay in sb8.
 """
 import http.server,json,os,re,subprocess,sys,tempfile,threading,unittest
 from pathlib import Path
@@ -54,15 +55,19 @@ class HostTests(unittest.TestCase):
    if f.is_file() and '__pycache__' not in f.parts:self.assertNotIn('chris-bot.sellsbrothers.com',f.read_text(),f)
 
 class Recorder:
- """An endpoint that records each request's method, path and headers, and answers every GET with an empty export."""
- def __init__(self):
+ """An endpoint with no posts that records each request's method, path and headers. It declares the corpus's `posts`
+ operation, safe or not as asked, and answers its call with an empty page of the site's order."""
+ def __init__(self,safe=True):
   self.asked=[];outer=self
   class Handler(http.server.BaseHTTPRequestHandler):
    def answer(self):
     n=int(self.headers.get('Content-Length') or 0);self.rfile.read(n)
     outer.asked.append({'method':self.command,'path':self.path,'headers':{k.lower():v for k,v in self.headers.items()}})
-    raw=b'{"kind":"export-begin","cursor":"c"}\n{"kind":"export-end","count":0}\n'
-    self.send_response(200);self.send_header('Content-Type','application/jsonl');self.send_header('Content-Length',str(len(raw)));self.end_headers();self.wfile.write(raw)
+    if self.path=='/sys/packages/corpus/posts':value={'id':{'id':'sys/packages/corpus/posts'},'type':'operation','body':{'safe':safe}}
+    elif self.path=='/sys/packages/corpus/posts/-/call':value={'outcome':{'kind':'success','value':{'items':[],'total':0}}}
+    else:value={'outcome':{'kind':'success','value':{'items':[],'head':True}}}
+    raw=json.dumps(value).encode()
+    self.send_response(200);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(raw)));self.end_headers();self.wfile.write(raw)
    do_POST=do_GET=answer
    def log_message(self,*a):pass
   self.server=http.server.ThreadingHTTPServer(('127.0.0.1',0),Handler);self.origin='http://127.0.0.1:%d'%self.server.server_address[1]
@@ -75,20 +80,24 @@ def run(origin,*args):
  return subprocess.run([sys.executable,str(script),*args],capture_output=True,text=True,timeout=120,env=e)
 
 class ReadTests(unittest.TestCase):
- def test_reads_are_anonymous_gets(self):
+ def test_reads_are_anonymous_and_a_body_goes_only_to_an_operation_that_reads(self):
   with Recorder() as e:
    r=run(e.origin,'home')
    self.assertEqual(r.returncode,0,r.stderr)
    self.assertEqual(json.loads(r.stdout)['items'],[])
-   self.assertTrue(e.asked)
+   self.assertEqual([(a['method'],a['path']) for a in e.asked],[('GET','/sys/packages/corpus/posts'),('POST','/sys/packages/corpus/posts/-/call')])
    for asked in e.asked:
-    self.assertEqual(asked['method'],'GET')
     self.assertFalse([h for h in asked['headers'] if h in ('authorization','cf-access-jwt-assertion') or h.startswith('cf-access-client')],asked)
+ def test_an_operation_not_declared_safe_is_not_called(self):
+  with Recorder(safe=False) as e:
+   r=run(e.origin,'home')
+   self.assertEqual(r.returncode,1);self.assertIn('This client only reads',r.stderr)
+   self.assertEqual([(a['method'],a['path']) for a in e.asked],[('GET','/sys/packages/corpus/posts')])
  def test_the_client_has_no_write_command(self):
   for command in ['draft','publish','unpublish','edit','restore','delete','upload','drafts']:
    r=run('http://127.0.0.1:9',command,'x')
    self.assertEqual(r.returncode,2,command);self.assertIn('invalid choice',r.stderr)
- def test_the_bdp_client_sends_a_body_only_to_a_stdlib_call(self):
+ def test_the_bdp_client_sends_a_body_only_to_the_call_of_an_operation(self):
   sys.path.insert(0,str(skill/'scripts'))
   try:
    import bdp

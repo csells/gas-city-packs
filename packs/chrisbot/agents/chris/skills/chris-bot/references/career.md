@@ -5,7 +5,7 @@ private motives. Read the relevant source through BDP before answering.
 
 ## Leaving Microsoft for Telerik
 
-- Source ID: `blog:2011/12706`
+- Key: `blog:2011/12706`
 - Published: December 13, 2011
 - [Goodbye Microsoft, Hello Telerik!](https://sellsbrothers.com/12706)
 - Describes work at Microsoft and the next role leading a Telerik division
@@ -25,7 +25,7 @@ python3 <skill-dir>/scripts/bdp.py context 'blog:2011/12706'
 
 ## Joining Google
 
-- Source ID: `blog:2014/13737`
+- Key: `blog:2014/13737`
 - Published: November 1, 2014
 - [Microsoft Fan Boy Goes To Google](https://sellsbrothers.com/13737)
 - Describes joining Google to work on cloud developer tools, following the
@@ -39,7 +39,7 @@ python3 <skill-dir>/scripts/bdp.py context 'blog:2014/13737'
 
 ## Comparing jobs and what made the work enjoyable
 
-- Source ID: `blog:2008/2178`
+- Key: `blog:2008/2178`
 - Published: April 30, 2008
 - [Why I Love My Tribe and Want You To Join It!](https://sellsbrothers.com/2178)
 - Describes energized days on a Microsoft team, varied technical work, trusted
@@ -57,7 +57,7 @@ python3 <skill-dir>/scripts/bdp.py context 'blog:2008/2178'
 
 ## Gas City and the CEO role
 
-- Source ID: `blog:2026/announcing-gas-city-1-0`
+- Key: `blog:2026/announcing-gas-city-1-0`
 - Published: April 28, 2026
 - [Announcing Gas City 1.0!](https://sellsbrothers.com/announcing-gas-city-1-0)
 - Chris's authored announcement explicitly identifies him as CEO of the newly

@@ -10,13 +10,15 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 import bdp
 
 BASE=bdp.BASE
-POST_TYPE,PAGE_TYPE,ASSET_TYPE='chris-bot/post','chris-bot/page','chris-bot/asset'
+POST_TYPE,PAGE_TYPE,ASSET_TYPE='corpus/post','corpus/page','corpus/asset'
 # The site's own numbers (lib/listing.mjs): posts on a page of the home and topic listings, and in the feed.
 PER_PAGE,FEED=8,31
 # The two authored pages the website reads On this day's books, podcasts and videos from (lib/timeline-pages.mjs).
 TIMELINE=['writing.html','podcasts-and-videos.html']
-# What a list needs of a post or page: the website's own projection (web/worker/endpoint.js postFields), and draft.
+# What a list needs of a post or page: its address, date, place among posts of one date, tags and title.
 LISTED=['/body/url','/body/date','/body/legacyOrder','/body/tags','/body/title','/body/redirectTo','/body/draft']
+# The corpus's own operation for the site's order of posts, where the endpoint declares it.
+POSTS='/sys/packages/corpus/posts'
 
 # ---- the wire ----------------------------------------------------------------------------------------------------
 def address(ident):return '/'+'/'.join(urllib.parse.quote(part,safe='') for part in ident.split('/'))
@@ -49,16 +51,17 @@ def resource(ident,*,revision=None):
         if e.status==404:raise ValueError(f'{ident}: not found') from None
         if e.status==410:raise ValueError(f'{ident}: deleted') from None
         raise
-def exported(kind):
-    """Every current resource of a type, projected to what a list needs, in one export read whole."""
-    q=urllib.parse.urlencode({'where':json.dumps([{'kind':'is-type','type':{'type':kind},'match':'exact'}]),'select':json.dumps({'include':LISTED})})
-    text=send('/-/export?'+q,accept='application/jsonl')[2]
-    lines=[json.loads(l) for l in text.splitlines() if l.strip()]
-    if not lines or lines[0].get('kind')!='export-begin' or lines[-1].get('kind')!='export-end':raise ValueError(f'The export of {kind} did not arrive whole')
-    records=lines[1:-1]
-    if lines[-1].get('count')!=len(records):raise ValueError(f'The export of {kind} counted {lines[-1].get("count")} and carried {len(records)}')
-    # A deleted resource stays in an export as its id alone.
-    return [r for r in records if r.get('body')]
+def some(where,sort=None):
+    """The posts or pages a predicate selects, as a list shows them."""
+    return bdp.query(where,sort=sort,select={'include':LISTED})['items']
+def listed_posts(start,count,topic=None):
+    """A run of the site's posts in the site's own order (newest first), and how many there are in all: the corpus's
+    `posts` operation gives their references, and one query reads them."""
+    found=bdp.operation(POSTS,{'start':start,'count':count,**({'topic':topic} if topic else {})})
+    ids=[ref['id'] for ref in found['items']]
+    read={r['id']['id']:r for r in some(bdp.among(ids))} if ids else {}
+    if set(read)!=set(ids):raise ValueError('Incomplete listing: the endpoint did not return every post its order names')
+    return [read[i] for i in ids],found['total']
 
 # ---- the website's views -------------------------------------------------------------------------------------------
 def moment(value):
@@ -69,26 +72,28 @@ def moment(value):
 def listed(r):
     b=r['body'];return {'id':r['id']['id'],'rev':r['id'].get('rev'),'title':b.get('title'),'url':b.get('url'),'date':b.get('date'),'tags':b.get('tags') or []}
 def blog(posts):
-    """The posts the website lists, newest first: published, with an address, not retired (lib/list-views.mjs)."""
+    """Posts as the website orders them, newest first: published, with an address, not retired (lib/list-views.mjs).
+    The home, topic and feed listings are in this order already, as the endpoint gives it."""
     shown=[p for p in posts if p['type']==POST_TYPE and p['body'].get('url') and not p['body'].get('draft') and not p['body'].get('redirectTo')]
     lo=lambda p:p['body'].get('legacyOrder');path=lambda p:'./content/'+p['id']['id']
     return sorted(shown,key=lambda p:(-moment(p['body']['date']),lo(p) if lo(p) is not None else -1,path(p).casefold(),path(p)))
 def topic_slug(name):return re.sub(r'^-+|-+$','',re.sub(r'[^\w—-]+','-',name.lower()))
-def paged(items,page,where):
-    pages=max(1,-(-len(items)//PER_PAGE))
+def paged(page,where,topic=None):
+    """One page of a listing: its posts, how many pages there are and how many posts in all."""
+    shown,total=listed_posts((page-1)*PER_PAGE,PER_PAGE,topic)
+    pages=max(1,-(-total//PER_PAGE))
     if not 1<=page<=pages:raise ValueError(f'{where} has {pages} page(s); there is no page {page}')
-    return pages,items[(page-1)*PER_PAGE:page*PER_PAGE]
+    return pages,total,shown
 def home(page):
-    posts=blog(exported(POST_TYPE));pages,shown=paged(posts,page,'The home listing')
-    return {'view':'home','address':'/' if page==1 else f'/page/{page}','page':page,'pages':pages,'posts':len(posts),'items':[listed(p) for p in shown]}
+    pages,total,shown=paged(page,'The home listing')
+    return {'view':'home','address':'/' if page==1 else f'/page/{page}','page':page,'pages':pages,'posts':total,'items':[listed(p) for p in shown]}
 def topic(name,page):
     slug=topic_slug(name.removeprefix('/tagged/'))
-    posts=[p for p in blog(exported(POST_TYPE)) if slug in {topic_slug(t) for t in p['body'].get('tags') or []}]
-    pages,shown=paged(posts,page,f'Topic {slug}')
-    return {'view':'topic','topic':slug,'address':f'/tagged/{slug}'+('' if page==1 else f'/page/{page}'),'page':page,'pages':pages,'posts':len(posts),'items':[listed(p) for p in shown]}
-def feed():return {'view':'feed','address':'/feed.rss','items':[listed(p) for p in blog(exported(POST_TYPE))[:FEED]]}
+    pages,total,shown=paged(page,f'Topic {slug}',slug)
+    return {'view':'topic','topic':slug,'address':f'/tagged/{slug}'+('' if page==1 else f'/page/{page}'),'page':page,'pages':pages,'posts':total,'items':[listed(p) for p in shown]}
+def feed():return {'view':'feed','address':'/feed.rss','items':[listed(p) for p in listed_posts(0,FEED)[0]]}
 def pages():
-    found=[r for r in exported(PAGE_TYPE) if r['body'].get('url') and not r['body'].get('draft')]
+    found=[r for r in some(bdp.condition('is-type',type={'type':PAGE_TYPE},match='exact')) if r['body'].get('url') and not r['body'].get('draft')]
     return {'view':'pages','items':sorted([listed(r) for r in found],key=lambda r:r['url'])}
 
 class Tree(html.parser.HTMLParser):
@@ -126,7 +131,11 @@ def timeline_items(markup):
     return items
 def on_this_day(day):
     if not re.fullmatch(r'\d{2}-\d{2}',day):raise ValueError('A day is MM-DD, such as 12-05')
-    posts=[p for p in blog(exported(POST_TYPE)) if str(p['body']['date'])[5:10]==day]
+    # A post's day is the day of its date, so the posts of this day in any year are those published on it in each
+    # year the archive has: one indexed query, put in the site's order here as the website puts them.
+    years=[y['year'] for y in bdp.request('/archive')['body']['years']]
+    on=bdp.condition('compare',field=['body','published'],op='in',value=[f'{year}-{day}' for year in years])
+    posts=blog(some({'kind':'all','of':[bdp.condition('is-type',type={'type':POST_TYPE},match='exact'),on]}))
     items=[]
     for ident in TIMELINE:
         try:page=resource(ident)
@@ -144,20 +153,18 @@ def read(ref,revision):
 # ---- history -----------------------------------------------------------------------------------------------------
 def history(ident):
     """A post's public revisions, oldest first: what a reader may see of its history."""
-    revisions=[];after=None
-    for _ in range(bdp.PAGES):
-        q={'limit':'100',**({'after':after} if after else {})}
-        try:page=send(address(ident)+'/-/revisions?'+urllib.parse.urlencode(q))[2]
+    def ask():
+        try:return send(address(ident)+'/-/revisions?limit=100')[2]
         except bdp.BdpHttpError as e:
             if e.status==404:raise ValueError(f'{ident}: not found') from None
             raise
-        for r in page['items']:
-            p=r.get('provenance') or {};b=r.get('body')
-            revisions.append({'rev':r['id']['rev'],'committedAt':p.get('committedAt'),'by':[x.get('id') for x in p.get('principals') or []],'inception':p.get('inception'),
-                              **({'message':p['message']} if p.get('message') else {}),'deleted':not b,**({'title':b.get('title'),'url':b.get('url')} if b else {})})
-        if page.get('head') or not page.get('cursor'):return {'id':ident,'revisions':revisions}
-        after=page['cursor']
-    raise ValueError(f'{ident} has more than {bdp.PAGES*100} revisions; history stopped rather than report part of it')
+    # The answer holds the first hundred; a longer history is in the channel it names (bdp.whole).
+    revisions=[]
+    for r in bdp.whole(ask,lambda path:send(path)[2]):
+        p=r.get('provenance') or {};b=r.get('body')
+        revisions.append({'rev':r['id']['rev'],'committedAt':p.get('committedAt'),'by':[x.get('id') for x in p.get('principals') or []],'inception':p.get('inception'),
+                          **({'message':p['message']} if p.get('message') else {}),'deleted':not b,**({'title':b.get('title'),'url':b.get('url')} if b else {})})
+    return {'id':ident,'revisions':revisions}
 
 def main():
     p=argparse.ArgumentParser(description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter);subs=p.add_subparsers(dest='command',required=True)

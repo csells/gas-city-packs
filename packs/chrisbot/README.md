@@ -14,15 +14,14 @@ for surrounding source context. Your factory's agent supplies the reasoning.
   Sonnet through `option_defaults`, using your existing model access.
 - Python 3.10+ and outbound HTTPS to the public BDP service.
 - Pack 3.0.0 reads https://bdp.sellsbrothers.com/, an endpoint serving the
-  `chris-bot` package 5.0.0 over BDP Core 0.2.3 on upstream's draft reflection
-  spec (gastownhall/bdp#653, protocol revision `core-0.2.3-r653-2`: every
-  `isType` names a TypeRef), and only reads. Earlier
+  `corpus` types 6.0.0 over BDP Core 0.2.3 on upstream `main` (reflection,
+  gastownhall/bdp#653: every `isType` names a TypeRef), and only reads. Earlier
   installs name the endpoint's old host, which stops answering when the
   endpoint moves: update to 3.0.0 (pack 2.0.0 is the release at the old host).
   The client searches with the endpoint's `stdlib/search`, reads
-  whole texts, and follows the references the endpoint gives. Against an
+  whole pieces, and follows the references the endpoint gives. Against an
   endpoint that does not describe `stdlib/search` at
-  `/sys/operations/stdlib/search`, a search stops and says so.
+  `/sys/packages/stdlib/search`, a search stops and says so.
 
 Talking needs no BDP credentials, and there are no third-party Python
 dependencies. The pack is public and self-contained; it needs no access to the
@@ -83,9 +82,9 @@ site is Chris's alone, with his own tool, which is not part of this pack.
 
 There is no hosted chat model or separate search API. The bundled client searches passages through the endpoint's
 `stdlib/search` (by their words, their meaning or both, as the endpoint
-offers), reads source Beads and whole texts, and follows containment Links to
-passages. Related works are found by
-search and then read in their own context.
+offers) and reads the piece each passage is a place in: a post, a page or a
+document, held once, with its passages asked for by query. Related works are
+found by search and then read in their own context.
 
 ## Configuration and troubleshooting
 
@@ -105,7 +104,7 @@ queries in that log may contain your question. Normal use needs neither setting.
 For a direct retrieval check from this pack directory:
 
 ```sh
-python3 agents/chris/skills/chris-bot/scripts/bdp.py search go_router --sources
+python3 agents/chris/skills/chris-bot/scripts/bdp.py search go_router --pieces
 python3 agents/chris/skills/chris-bot/scripts/bdp.py context 'blog:2011/12706'
 ```
 
