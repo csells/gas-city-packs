@@ -55,7 +55,7 @@ class Endpoint:
  def __exit__(self,*a):self.server.shutdown();self.server.server_close()
  def calls(self,path):return [a for a in self.asked if a['path']==path]
 
-NEWEST=[{'field':['body','published'],'order':'desc'}]
+NEWEST=[{'field':['body','published'],'direction':'desc'}]
 def offer(*modes,maxLimit=500,modeLimits=None,more=('metadata','more')):
  """What an endpoint's capabilities say of search, as the real one says it."""
  return {'modes':list(modes),'maxLimit':maxLimit,'modeLimits':{'semantic':50} if modeLimits is None else modeLimits,'sort':{'orders':[NEWEST],'modes':['lexical']},**({'more':list(more)} if more else {})}
@@ -256,7 +256,7 @@ class Corpus:
  def __init__(self,*resources):self.resources=list(resources)
  def __call__(self,asked):
   chosen=[r for r in self.resources if holds(argument(asked,'where'),r)]
-  for key in reversed(argument(asked,'sort') or [{'field':['id','id']}]):chosen.sort(key=lambda r:member(r,key['field'])[0],reverse=key.get('order')=='desc')
+  for key in reversed(argument(asked,'sort') or [{'field':['id','id']}]):chosen.sort(key=lambda r:member(r,key['field'])[0],reverse=key.get('direction')=='desc')
   limit=argument(asked,'limit');select=argument(asked,'select')
   if select and 'include' in select:chosen=[{**r,'body':{k:v for k,v in r['body'].items() if '/body/'+k in select['include']}} for r in chosen]
   return success({'items':chosen[:limit],**({'cursor':'more','channel':CHANNEL} if len(chosen)>limit else {})})
@@ -300,7 +300,7 @@ class StdlibTests(unittest.TestCase):
    queries=e.calls(QUERY)
    self.assertEqual([[c['condition'] for c in argument(q,'where')['of']][1:] for q in queries[:2]],
                     [[{'kind':'contains-any','field':['body','tags'],'values':['A','a']},{'kind':'compare','field':['body','published'],'op':op,'value':'2004-01-04'}] for op in ('le','ge')])
-   self.assertEqual([argument(q,'sort') for q in queries[:2]],[[{'field':['body','published'],'order':'desc'}],[{'field':['body','published'],'order':'asc'}]])
+   self.assertEqual([argument(q,'sort') for q in queries[:2]],[[{'field':['body','published'],'direction':'desc'}],[{'field':['body','published'],'direction':'asc'}]])
    self.assertEqual([ids_asked(q) for q in queries[2:]],[['opaque/x1']],'the one piece no list gave is read')
    self.assertTrue(all('/body/body' not in argument(q,'select')['include'] for q in queries),'no piece is read with its words')
    self.assertEqual([(i['key'],i['title'],i['piece'],i['url'],i['match']) for i in run.out['items']],

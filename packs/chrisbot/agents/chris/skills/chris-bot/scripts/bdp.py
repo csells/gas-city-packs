@@ -153,7 +153,7 @@ def most_hits(offered,mode):
 def newest_first(offered):
     """The order the endpoint offers for everything a search matches, newest first, and the modes it is offered in."""
     sort=offered.get('sort') or {}
-    order=next((o for o in sort.get('orders') or [] if isinstance(o,list) and len(o)==1 and isinstance(o[0],dict) and o[0].get('field')==['body','published'] and o[0].get('order')=='desc'),None)
+    order=next((o for o in sort.get('orders') or [] if isinstance(o,list) and len(o)==1 and isinstance(o[0],dict) and o[0].get('field')==['body','published'] and o[0].get('direction')=='desc'),None)
     modes=[m for m in sort.get('modes') or [] if m in offered['modes']]
     if not order or not modes:raise ValueError('This endpoint does not offer its matches newest first (stdlib/search sort at '+SEARCH+'), so --recent cannot be answered')
     return order,modes
@@ -215,11 +215,8 @@ def search(args):
     for key,value in [('kind',args.kind),('voice',args.voice)]:
         if value:filters.append(compare(key,'eq',value))
     if args.since:filters.append(compare('published','ge',args.since))
-    if args.until:
-        # The endpoint compares by JSON type in one order, null below every string (BDP Core 0.2.3, upstream main): an
-        # upper bound alone also selects every undated passage. A lower bound beside it keeps a date filter to the dated.
-        if not args.since:filters.append(compare('published','ge',''))
-        filters.append(compare('published','lt',args.until))
+    # A bound holds only of a date (BDP Core 0.2.3, gastownhall/bdp#766): an undated passage meets neither.
+    if args.until:filters.append(compare('published','lt',args.until))
     # One piece, by its key: the index is limited to its passages before anything is ranked.
     if args.within:filters.append(compare('key','eq',args.within))
     asked={'text':' '.join(args.terms),'mode':mode,'select':{'omit':[]},'limit':asking,**({'sort':order} if order else {})}
@@ -340,7 +337,7 @@ def beside(listed,piece,most):
     if not day:return []
     out=[]
     for op,direction in (('le','desc'),('ge','asc')):
-        page=call('query',{'where':where(compare('published',op,day)),'sort':[{'field':['body','published'],'order':direction}],'select':LISTED,'limit':most+1})
+        page=call('query',{'where':where(compare('published',op,day)),'sort':[{'field':['body','published'],'direction':direction}],'select':LISTED,'limit':most+1})
         out+=[(r,at+1) for at,r in enumerate(r for r in page['items'] if r['id']['id']!=me)]
     return out
 def found_like(piece,unverified):

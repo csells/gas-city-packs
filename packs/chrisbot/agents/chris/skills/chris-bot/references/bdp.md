@@ -110,8 +110,9 @@ pinned at the version of the types; the type's own declaration, a `beadtype`,
 is at `sys/packages/corpus/` plus the type's name, with its parent in
 `refines` and its `supertypes`), and a domain `body`. The scope is versioned:
 what Chris wrote (a post, a page, a file, a document) keeps every revision,
-and what the endpoint makes when asked (the lists and the passages) is held
-at its current revision only.
+and what the endpoint makes when asked (the lists and the passages) has
+none: its `rev` says only whether it has changed, it is not read at a
+revision, and a reference to one carries no `rev`.
 
 Read a passage's `text`, `voice`, `speakers`, `genre` and `attribution`; they
 are its piece's. `attribution` says how the words are known to be whose
@@ -208,8 +209,7 @@ operations are declared under `/sys/packages/`, each package under its binding
 (`corpus` for the types and the corpus's own operation, `stdlib` for the
 standard operations; BeadType, RelationshipType and Operation beads), and
 `stdlib/reflect` lists them all, each as its bare
-PackageMember body (`packageAuthority`, `memberName`, then its schema or signature); GET `/bdp/openapi` for
-the static contract. A type condition names a TypeRef and matches by is-a
+PackageMember body (`packageAuthority`, `memberName`, then its schema or signature). A type condition names a TypeRef and matches by is-a
 unless asked for `exact`: `{"kind":"is-type","type":{"type":"corpus/passage"},"match":"exact"}`;
 `{"type":"corpus"}` is every corpus type but the relationship type,
 which is-a `rel`. GET `/-/enumerate` for the resources a filter selects; GET `/{id}` for a resource.
@@ -222,7 +222,8 @@ follow the raw `/-/` fence: export is `/-/export`, the one bulk read, a JSONL
 stream between `export-begin` and `export-end` lines. What Chris wrote (posts,
 pages, files, documents) is versioned: history is `/{id}/-/revisions`,
 a pinned read `?revision=`, and the change feed `/sys/changes/-/pull`. What the
-endpoint makes when asked (lists, passages) has its current revision alone.
+endpoint makes when asked (lists, passages, declarations) has no history and
+is not read at a revision: either is refused 400.
 Enumerate answers the first `items` (at most 100). When more remain it adds
 `channel`, a reference to a channel that holds them all, and `cursor`, where
 its own stop; the rest is read with GET `/{channel id}/-/pull?after=<cursor>`,
@@ -235,12 +236,13 @@ endpoint stops keeping a channel when the corpus is written (410
 `resource-erased`): the client asks its question again, up to three times.
 `revisions` and the query operation answer the same way. Use returned IDs
 rather than guessing URL encodings. Enumerate's `sort` is a list of `{"field": [...], "direction":
-"asc"|"desc"}`; stdlib query's `sort` names the direction `order`. Both order
+"asc"|"desc"}`, and stdlib query's `sort` is the same. Both order
 values by JSON type and value (`null`, then `false`, `true`, numbers by value,
 strings by code point), so a passage's `ordinal` sorts as a number, and a
 resource with no date comes first oldest first and last
-newest first. Comparisons hold only of a member a resource has: `published <
-"2020"` selects no undated piece. A piece's `published` is as precise as is
+newest first. A bound (`lt`, `le`, `gt`, `ge`) holds only of a value of its
+own type: `published < "2020"` selects no undated piece, and `eq` null
+selects the undated. A piece's `published` is as precise as is
 known (`2007`, `2001-05`, `2011-12-13`), and compares as text.
 
 An operation is called at its own address. POST `/sys/packages/stdlib/search/-/call` with JSON named arguments and a unique idempotencyKey:
@@ -256,7 +258,7 @@ with `<mark>` and `</mark>`. A hit is a passage, which carries its `piece`
 reference and its `range` in that piece's body, counted in characters. The
 reply's `metadata.more` (where
 search's capabilities' `more` says) and the `Chris-Bot-More-Results` header say
-whether there are more. `sort` with `[{"field":["body","published"],"order":"desc"}]`
+whether there are more. `sort` with `[{"field":["body","published"],"direction":"desc"}]`
 is this endpoint's extension: in a `lexical` search it puts everything the words
 match newest first. A search is limited to one piece by `body.key` or
 `body.piece.id`. A mode the endpoint does not offer
@@ -314,7 +316,7 @@ The optional local `verify` wording check is not factual or voice certification;
 `--max-words` applies only to an actual user-requested word bound.
 
 Pinned Core 0.2.3 source: `gastownhall/bdp`
-`49081dc07df1d6828dc206dd9e52585ddabe5ab9`, the spec revision at the head
-of upstream's open pull request #826, which the endpoint's descriptor gives as its `revision`. The independent read-only
+`4e468c530b2c238084a5fc7dc0edb5e9a05e7816`, the spec revision of upstream's
+`main` on 2026-12-11, which the endpoint's descriptor gives as its `revision`. The independent read-only
 checker is upstream's `scripts/current-provider-kit.mjs`; its pin and the
 correction it needs are recorded with release verification. Protocol qualification and conversation evaluation are separate.
