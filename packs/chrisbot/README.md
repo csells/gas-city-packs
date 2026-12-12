@@ -17,7 +17,7 @@ for surrounding source context. Your factory's agent supplies the reasoning.
   `corpus` types 6.0.0 over BDP Core 0.2.3 on upstream `main` (reflection,
   gastownhall/bdp#653: every `isType` names a TypeRef), and only reads. Earlier
   installs name the endpoint's old host, which stops answering when the
-  endpoint moves: update to 3.0.0 (pack 2.0.0 is the release at the old host).
+  endpoint moves: update to 3.0.0 (pack 1.2.1 is the last release at the old host).
   The client searches with the endpoint's `stdlib/search`, reads
   whole pieces, and follows the references the endpoint gives. Against an
   endpoint that does not describe `stdlib/search` at
@@ -90,7 +90,7 @@ found by search and then read in their own context.
 
 ## Configuration and troubleshooting
 
-Sonnet is the default. Standard Gas City patches can customize the agent in
+Sonnet with medium reasoning effort is the default. Standard Gas City patches can customize the agent in
 your city's `city.toml`, without editing the downloaded pack:
 
 ```toml
@@ -100,7 +100,18 @@ option_defaults = { model = "sonnet", effort = "high" }
 ```
 
 The endpoint defaults to production. `CHRIS_BOT_BDP_ORIGIN` can select an explicit
-candidate for testing. `CHRIS_BOT_HTTP_LOG` optionally records full HTTP evidence;
+candidate for testing. Gas City sessions need an explicit agent environment
+patch in `city.toml`; exporting a variable in the calling shell does not update
+an already running session:
+
+```toml
+[[patches.agent]]
+name = "chrisbot.chris"
+[patches.agent.env]
+CHRIS_BOT_BDP_ORIGIN = "https://your-reviewed-candidate.example"
+```
+
+Start a fresh session after changing launch environment. `CHRIS_BOT_HTTP_LOG` optionally records full HTTP evidence;
 queries in that log may contain your question. Normal use needs neither setting.
 
 For a direct retrieval check from this pack directory:

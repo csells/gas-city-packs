@@ -91,6 +91,25 @@ and skill materialization, rather than a controller-managed Gas City session.
 The shared Beads mismatch described above remains outside this pack's scope.
 GitHub Actions also passed all six client regressions.
 
+## Version 1.2.0: Core 0.2.3
+
+The `update/chrisbot-core-023` branch carries the exact five skill/client files
+from the provider release, pinned by `skill-provenance.json`. It uses
+`/stdlib/{name}/-/call`. The default endpoint is `https://chris-bot.sellsbrothers.com/`;
+`CHRIS_BOT_BDP_ORIGIN` remains available for explicit testing.
+
+The Python suite passes seven tests, including the action-fence route regression.
+A fresh native Sonnet conversation using this pack's actual skill completed three
+continuing turns against the staged BDP service, with retained HTTP receipts and
+clean conversation input. Existing Gas City template/session configuration is
+unchanged; that lifecycle was not requalified by this protocol-only migration.
+
+Provider qualification uses Core `33dc2f2` and PR442 `38797b3` with the required
+compactFilter schema correction. The actual Worker passes32 applicable cases,
+with116 normative clauses accounted. The local 128 MiB sampled-memory check remains historical failed evidence;
+release readiness is verified separately on the actual Cloudflare Edge runtime. Exact source hashes and
+conversation evidence are retained with the provider's Core0.2.3 verification.
+
 ## 2.0.0
 
 Pack 2.0.0 carries the skill as it is in csells/sb8 commit `80720044b`
@@ -238,3 +257,29 @@ chrisbot.chris --strict` renders the prompt naming
 https://bdp.sellsbrothers.com/, and the materialized skill's seven files match
 the provenance hashes. The public installation and conversations were not
 repeated: the branch is not pushed.
+
+## Released, 2026-12-12
+
+Released to `main` on 2026-12-12, at Chris's instruction, with sb8's
+promotion of the endpoint to https://bdp.sellsbrothers.com/ the same day
+(sb8 plan 0031). The old host, `chris-bot.sellsbrothers.com`, stopped
+answering at 18:30 UTC, so every earlier release fails until it is updated.
+
+`main` had gone on to 1.2.1 while this branch was built from the commit
+before 1.1, and 2.0.0 was never pushed, so the release is a merge of the
+two. The skill, its tests and the provenance are this branch's: the seven
+files are sb8's `chris-bot/skill/chris-bot` at `8927075fc`, byte for byte.
+From `main` come the agent's default of medium reasoning effort
+(`agent.toml`), the README's note on giving a Gas City session an endpoint
+by an environment patch, and the records of 1.2.0 and 1.2.1. 1.2.1 is the
+last release that names the old host.
+
+Checked on the merged tree, against production: the pack's 66 tests pass
+(Python 3.14); sb8's read-only guard over the pack passes its six tests; the
+README's two direct reads (`search go_router --pieces`, `context
+'blog:2011/12706'`) answer from https://bdp.sellsbrothers.com/, the client's
+default; and the pack's copy of the skill reads what
+https://sellsbrothers.com shows, 11 of 11 (sb8
+`scripts/staging/skill-views.mjs`). The Gas City checks were not run again:
+`gc` is not on the machine the release was made from. The public
+installation and conversations were not repeated.

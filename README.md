@@ -1,5 +1,10 @@
 # Gas City packs
 
+Version 3.0.0 reads the public read-only BDP endpoint at
+https://bdp.sellsbrothers.com/, where it moved on 2026-12-12. Versions before
+it name https://chris-bot.sellsbrothers.com/, which no longer answers: update.
+See [the pack's record](specs/research/chrisbot-pack.md).
+
 Reusable [Gas City](https://github.com/gastownhall/gascity) packs from Chris Sells.
 
 | Pack | What it adds |
