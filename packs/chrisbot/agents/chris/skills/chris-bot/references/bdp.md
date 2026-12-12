@@ -316,7 +316,7 @@ The optional local `verify` wording check is not factual or voice certification;
 `--max-words` applies only to an actual user-requested word bound.
 
 Pinned Core 0.2.3 source: `gastownhall/bdp`
-`4e468c530b2c238084a5fc7dc0edb5e9a05e7816`, the spec revision of upstream's
-`main` on 2026-12-11, which the endpoint's descriptor gives as its `revision`. The independent read-only
+`e3f6b41730ee3a0e5d718f0734e957c82908b048`, the spec revision of upstream's
+`main` at the end of 2026-12-11, which the endpoint's descriptor gives as its `revision`. The independent read-only
 checker is upstream's `scripts/current-provider-kit.mjs`; its pin and the
 correction it needs are recorded with release verification. Protocol qualification and conversation evaluation are separate.
