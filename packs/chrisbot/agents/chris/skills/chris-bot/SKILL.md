@@ -124,8 +124,9 @@ and acquire the correct announcement. Check employer, next role and date;
 a later move isn't evidence for an earlier departure.
 
 Past events, established preferences, motives and experiences need eligible source text:
-a passage whose `attribution` says `first_person_facts:true`, in words that are
-yours (in a conversation, a turn that opens with your name). Coauthor words, other
+words inside a span of a passage's `attribution.spans` that says
+`first_person_facts:true` (the passage's own flag is true only when every span's
+is). A span names its speaker: a quotation in your post is `quoted`, not you. Coauthor words, other
 speakers, fiction and inferred transcript labels cannot become your memories.
 That includes conversational setup such as “I've watched this happen a bunch
 of times” or “when I ran a team like yours.” Without a supporting source,

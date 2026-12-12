@@ -36,6 +36,14 @@ class BdpHttpError(RuntimeError):
         self.status=status;self.result=result
         super().__init__(f'BDP HTTP {status}{f" (Retry-After: {retry_after})" if retry_after else ""}: {json.dumps(result)}')
 
+def wait_of(retry_after,attempt):
+    """How long to wait out a 429, in seconds: what it names; five seconds and then ten when it names none or names
+    a date (the zone's limit refuses for ten seconds); and None when that is more than half a minute, which is the
+    caller's to decide."""
+    try:seconds=float(retry_after) if retry_after is not None else 5*(attempt+1)
+    except ValueError:seconds=5*(attempt+1)
+    return seconds if 0<=seconds<=30 else None
+
 # A call of an operation: one of the standard library's, or one of the corpus's own package, which the client makes
 # only after the operation's declaration says it is safe (operation, below).
 CALL=re.compile(r'^/sys/packages/(?:stdlib|corpus)/[a-z]+/-/call$')
@@ -63,6 +71,11 @@ def exchange(path,body=None):
         log=os.environ.get('CHRIS_BOT_HTTP_LOG')
         if log:
             with open(log,'a') as f:f.write(json.dumps({'url':target,'method':'GET' if body is None else 'POST','request':body,'status':status,'headers':kept,'response':result,'attempt':attempt+1})+'\n')
+        # Too many requests (the zone's rate limit, or the endpoint's): the request was not answered. Wait as long as
+        # it says and ask again, twice at most.
+        if status==429 and attempt<2:
+            wait=wait_of(kept.get('Retry-After'),attempt)
+            if wait is not None:time.sleep(wait);continue
         # A Problem says whether trying again can help. A gateway failure that says nothing may be transient.
         final=isinstance(result,dict) and result.get('retry') in ('never','after-state-change')
         if status in [502,503,504] and not final and attempt<2:

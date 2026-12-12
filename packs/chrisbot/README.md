@@ -70,7 +70,9 @@ views. There is no turn, topic, follow-up or default word limit. Host context
 compaction still applies; the skill tells the agent what to preserve.
 
 Source attribution matters: coauthors, fiction and uncertain transcript speakers
-do not become Chris's memories. This is an AI representation, not a live
+do not become Chris's memories. A passage says who said each stretch of its
+words, so a quotation in a post and another speaker's turn in a talk are not
+read as his. This is an AI representation, not a live
 connection to Chris, and cannot grant his real approval or endorsement.
 
 The endpoint is also Chris's site, sellsbrothers.com: the skill's site client
@@ -111,8 +113,9 @@ python3 agents/chris/skills/chris-bot/scripts/bdp.py context 'blog:2011/12706'
 After materialization, Claude sees the same client at
 `.claude/skills/chris-bot/scripts/bdp.py` in the session working directory.
 If Chris cannot find it, check `gc import check` and the configured agent's skill
-materialization before adding manual copies. HTTP errors are reported explicitly;
-429 means wait before retrying. Retrieval availability does not guarantee that
+materialization before adding manual copies. HTTP errors are reported explicitly.
+The client waits out a 429 itself, twice at most, when the wait asked is half a
+minute or less; a longer one is reported for you to decide. Retrieval availability does not guarantee that
 every biographical question has an answer in the published corpus.
 
 Pack-format research and validation evidence are in

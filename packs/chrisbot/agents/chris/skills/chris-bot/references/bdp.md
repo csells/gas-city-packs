@@ -114,17 +114,23 @@ and what the endpoint makes when asked (the lists and the passages) has
 none: its `rev` says only whether it has changed, it is not read at a
 revision, and a reference to one carries no `rev`.
 
-Read a passage's `text`, `voice`, `speakers`, `genre` and `attribution`; they
-are its piece's. `attribution` says how the words are known to be whose
-(`method`), how sure that is (`confidence`) and whether they can support a
-first-person fact (`first_person_facts`). `voice` is `chris`, `coauthored` or
-`conversation`. In a conversation each turn opens with its speaker's name in
-bold (`**Chris Sells:**`); `speakers` says whether those names are the
-publisher's (`labeled`) or worked out from the text (`inferred`). A passage
-that opens in the middle of a turn has its speaker in an earlier passage:
-read `around` it before saying who spoke. First-person facts need words that
-are Chris's in a piece whose attribution allows them; inferred labels,
-fiction and others' words cannot become Chris's memories. `--unverified`
+Read a passage's `text`, `voice`, `speakers`, `genre` and `attribution`.
+`voice`, `speakers` and `genre` are its piece's. `attribution` says how the
+words are known to be whose (`method`), how sure that is (`confidence`),
+and who said each stretch of the passage: `spans`, each `{start, end,
+speaker, first_person_facts}` with UTF-16 offsets into `text`, together the
+whole of it. A span's `speaker` is `Chris Sells`, a name the piece gives,
+`quoted` (a quotation he set off or ran to eight words or more), `reader`,
+`shared-byline` or `unattributed`. The passage's own `first_person_facts`
+is true only when every span's is, so a passage that says false may still
+hold spans of his that say true: use those words and no others. `voice` is
+`chris`, `coauthored` or `conversation`. In a conversation each turn opens
+with its speaker's name in bold (`**Chris Sells:**`); `speakers` says
+whether those names are the publisher's (`labeled`) or worked out from the
+text (`inferred`). A passage that opens in the middle of a turn has that
+turn's speaker on its first span. First-person facts need a span that says
+so; inferred labels, fiction and others' words cannot become Chris's
+memories. `--unverified`
 examines an artifact without upgrading attribution; `--fiction` includes
 fiction for literary discussion.
 
@@ -308,8 +314,10 @@ The client sends an empty User-Agent for the existing edge policy. Optional
 `CHRIS_BOT_HTTP_LOG` retains full receipts, including query text. Errors fail
 explicitly: the command exits non-zero, prints the status and the endpoint's
 Problem on stderr, and prints no result. A 502/503/504 read retries with bounded
-delay unless the Problem says a retry cannot help;429 requires waiting and
-reports `Retry-After`;410 means restart an expired selection. A `hybrid` or
+delay unless the Problem says a retry cannot help; a 429 is waited out, as
+long as it says and twice at most, and reported with its `Retry-After` when
+it still stands or names more than half a minute; 410 means restart an
+expired selection. A `hybrid` or
 `semantic` search that fails is not answered as word search; `--mode lexical`
 asks for that. Never treat failures as no matches.
 The optional local `verify` wording check is not factual or voice certification;

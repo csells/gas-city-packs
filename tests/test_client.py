@@ -9,7 +9,7 @@ local endpoint whose answers the test chooses; none needs the network or the
 corpus. The tests that run the client against the real service over the real
 corpus stay in sb8.
 """
-import http.server,importlib.util,io,json,os,shutil,socket,subprocess,sys,tempfile,threading,unittest,urllib.error,urllib.parse
+import http.server,importlib.util,io,json,os,shutil,socket,subprocess,sys,tempfile,threading,time,unittest,urllib.error,urllib.parse
 from unittest.mock import patch
 from pathlib import Path
 skill=Path(__file__).resolve().parents[1]/'packs/chrisbot/agents/chris/skills/chris-bot'
@@ -501,10 +501,41 @@ class FailureTests(unittest.TestCase):
   with Endpoint({OFFER:capabilities('lexical'),SEARCH:cut}) as e:
    self.failed(Run(e.origin,'search','go_router','--mode','lexical'),'incomplete','three times')
    self.assertEqual(len(e.calls(SEARCH)),3)
- def test_too_many_requests_says_how_long_to_wait(self):
-  with Endpoint({OFFER:capabilities('lexical'),SEARCH:problem(429,'rate-limited','after-delay','Too many requests',{'Retry-After':'7'})}) as e:
-   self.failed(Run(e.origin,'search','go_router','--mode','lexical'),'BDP HTTP 429','Retry-After: 7','rate-limited')
+ # A 429 is the zone's rate limit or the endpoint's: the request was not answered, and asking again after the wait
+ # it names is what a reader would do (plan 0030, item 21). The client waits it out, twice at most, when the wait
+ # asked is half a minute or less; a longer one is the caller's to decide, so it is reported at once.
+ def test_too_many_requests_is_waited_out_and_asked_again(self):
+  answers=[problem(429,'rate-limited','after-delay','Too many requests',{'Retry-After':'1'}),success([hit('a','one',2.5)],'false')]
+  with Endpoint({OFFER:capabilities('lexical'),SEARCH:lambda asked:answers.pop(0)}) as e:
+   started=time.monotonic();run=Run(e.origin,'search','go_router','--mode','lexical')
+   self.assertEqual((run.code,run.out['shown'],len(e.calls(SEARCH))),(0,1,2),run.err)
+   self.assertGreaterEqual(time.monotonic()-started,1)
+ def test_a_rate_limit_that_names_no_wait_is_waited_five_seconds(self):
+  answers=[(429,{'Content-Type':'text/plain'},'error code: 1015'),success([hit('a','one',2.5)],'false')]
+  with Endpoint({OFFER:capabilities('lexical'),SEARCH:lambda asked:answers.pop(0)}) as e:
+   run=Run(e.origin,'search','go_router','--mode','lexical')
+   self.assertEqual((run.code,run.out['shown'],len(e.calls(SEARCH))),(0,1,2),run.err)
+ def test_too_many_requests_three_times_says_how_long_to_wait(self):
+  with Endpoint({OFFER:capabilities('lexical'),SEARCH:problem(429,'rate-limited','after-delay','Too many requests',{'Retry-After':'1'})}) as e:
+   self.failed(Run(e.origin,'search','go_router','--mode','lexical'),'BDP HTTP 429','Retry-After: 1','rate-limited')
+   self.assertEqual(len(e.calls(SEARCH)),3)
+ def test_a_wait_of_more_than_half_a_minute_is_reported_at_once(self):
+  with Endpoint({OFFER:capabilities('lexical'),SEARCH:problem(429,'rate-limited','after-delay','Too many requests',{'Retry-After':'120'})}) as e:
+   self.failed(Run(e.origin,'search','go_router','--mode','lexical'),'BDP HTTP 429','Retry-After: 120','rate-limited')
    self.assertEqual(len(e.calls(SEARCH)),1)
+ def test_the_website_views_wait_out_a_rate_limit_too(self):
+  spec=importlib.util.spec_from_file_location('website_under_test',p.with_name('website.py'));site=importlib.util.module_from_spec(spec);sys.path.insert(0,str(p.parent))
+  try:spec.loader.exec_module(site)
+  finally:sys.path.pop(0)
+  limited=urllib.error.HTTPError('https://example.org/',429,'Too Many Requests',{'Retry-After':'3'},io.BytesIO(b'error code: 1015'))
+  class Answer:
+   status=200;headers={'Content-Type':'application/json'}
+   def read(self):return b'{"ok":true}'
+   def __enter__(self):return self
+   def __exit__(self,*a):return False
+  with patch.object(site.urllib.request,'urlopen',side_effect=[limited,Answer()]) as opener,patch.object(site.bdp.time,'sleep') as sleep:
+   self.assertEqual(site.send('/a-post')[2],{'ok':True})
+   self.assertEqual(opener.call_count,2);sleep.assert_called_once_with(3)
  def test_a_server_error_is_reported(self):
   with Endpoint({OFFER:capabilities('lexical'),SEARCH:problem(500,'internal-error'),'/opaque/eA':problem(500,'internal-error')}) as e:
    self.failed(Run(e.origin,'search','go_router','--mode','lexical'),'BDP HTTP 500','internal-error')

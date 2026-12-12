@@ -24,7 +24,7 @@ POSTS='/sys/packages/corpus/posts'
 def address(ident):return '/'+'/'.join(urllib.parse.quote(part,safe='') for part in ident.split('/'))
 def send(path,*,accept='application/json'):
     """One anonymous GET. Returns (status, headers, decoded JSON or text). A status but 200 raises BdpHttpError; a read
-    that fails at the gateway is tried again."""
+    that fails at the gateway is tried again, and one that is rate limited is waited out."""
     target=urllib.parse.urljoin(BASE+'/',path.lstrip('/'))
     if urllib.parse.urlsplit(target).netloc!=urllib.parse.urlsplit(BASE).netloc:raise ValueError('Cross-origin BDP request refused')
     for attempt in range(3):
@@ -37,6 +37,10 @@ def send(path,*,accept='application/json'):
         log=os.environ.get('CHRIS_BOT_HTTP_LOG')
         if log:
             with open(log,'a') as f:f.write(json.dumps({'url':target,'method':'GET','status':status,'response':value if isinstance(value,dict) else str(value)[:400],'attempt':attempt+1})+'\n')
+        # Too many requests: not answered. Waited out as the corpus's client does (bdp.py exchange).
+        if status==429 and attempt<2:
+            wait=bdp.wait_of(got.get('Retry-After'),attempt)
+            if wait is not None:bdp.time.sleep(wait);continue
         retry=isinstance(value,dict) and value.get('retry') in ('never','after-state-change')
         if status in (502,503,504) and not retry and attempt<2:continue
         break
